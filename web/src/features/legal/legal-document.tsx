@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileWarning } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
 import { RichContent } from '@/components/rich-content'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,7 @@ export function LegalDocument({
   emptyMessage,
 }: LegalDocumentProps) {
   const { t } = useTranslation()
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [queryKey],
     queryFn: fetchDocument,
     staleTime: 10 * 60 * 1000,
@@ -64,6 +65,19 @@ export function LegalDocument({
           <Skeleton className='h-4 w-[90%]' />
           <Skeleton className='h-4 w-[80%]' />
         </div>
+      </PublicLayout>
+    )
+  }
+
+  if (isError) {
+    return (
+      <PublicLayout>
+        <ErrorState
+          title={t('Failed to load')}
+          onRetry={() => {
+            void refetch()
+          }}
+        />
       </PublicLayout>
     )
   }
@@ -127,9 +141,11 @@ export function LegalDocument({
       {contentIsHtml ? (
         <RichContent mode='html' htmlVariant='isolated' content={rawContent} />
       ) : (
-        <div className='mx-auto max-w-4xl space-y-6 py-12'>
+        <div className='river-document mx-auto space-y-8'>
           <div className='space-y-2'>
-            <h1 className='text-3xl font-semibold tracking-tight'>{title}</h1>
+            <h1 className='border-b pb-6 text-3xl font-medium tracking-tight'>
+              {title}
+            </h1>
           </div>
 
           <RichContent

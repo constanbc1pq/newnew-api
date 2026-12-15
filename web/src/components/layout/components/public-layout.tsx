@@ -34,7 +34,7 @@ type PublicLayoutProps = {
 
 export function PublicLayout(props: PublicLayoutProps) {
   return (
-    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
+    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip pt-[var(--app-header-height)]'>
       <PublicHeader
         navContent={props.navContent}
         navLinks={props.navLinks}
@@ -47,7 +47,7 @@ export function PublicLayout(props: PublicLayoutProps) {
       />
 
       {props.showMainContainer !== false ? (
-        <main className='container px-4 py-6 pt-20 md:px-4'>
+        <main className='mx-auto w-full max-w-[75rem] px-4 py-8 sm:px-8'>
           {props.children}
         </main>
       ) : (

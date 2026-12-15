@@ -459,10 +459,25 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, common.NewMessage("Upstream returned no usage, so nothing was charged (possibly an upstream timeout)"))
 		logger.LogError(ctx, common.LogText("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))
 	} else {
-		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, summary.Quota)
+		if relayInfo.BillingSource != riverSource {
+			model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, summary.Quota)
+		}
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, summary.Quota)
 	}
 
+	if b, ok := relayInfo.Billing.(*riverBilling); ok {
+		images := relayInfo.ObservedImageCount
+		if relayInfo.ResponsesUsageInfo != nil {
+			if tool := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolImageGeneration]; tool != nil {
+				images = tool.CallCount
+			}
+		}
+		if originUsage == nil || images > 0 && summary.PromptTokens == 1 && summary.CompletionTokens == 0 {
+			b.usage(0, 0, images)
+		} else {
+			b.usage(summary.PromptTokens, summary.CompletionTokens, images)
+		}
+	}
 	if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))
 	}

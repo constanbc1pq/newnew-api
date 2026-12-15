@@ -19,8 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { HeaderLogo } from '@/components/layout/components/header-logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { RIVER_BRAND } from '@/lib/river-brand'
 
 type AuthLayoutProps = {
   children: React.ReactNode
@@ -31,30 +34,45 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { systemName, logo, loading } = useSystemConfig()
 
   return (
-    <div className='relative grid h-svh max-w-none'>
+    <div className='relative grid min-h-svh max-w-none'>
       <Link
         to='/'
-        className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
+        className='absolute top-4 left-4 z-10 flex max-w-[calc(100%-6rem)] items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
       >
         <div className='relative h-8 w-8'>
           {loading ? (
             <Skeleton className='absolute inset-0 rounded-full' />
           ) : (
-            <img
+            <HeaderLogo
               src={logo}
               alt={t('Logo')}
-              className='h-8 w-8 rounded-full object-cover'
+              loading={false}
+              logoLoaded
+              className='h-8 w-8 object-contain'
             />
           )}
         </div>
         {loading ? (
           <Skeleton className='h-6 w-24' />
         ) : (
-          <h1 className='text-xl font-medium'>{systemName}</h1>
+          <div className='grid min-w-0'>
+            <span className='truncate text-xl font-semibold tracking-tight'>
+              {systemName}
+            </span>
+            <span
+              className='text-muted-foreground truncate text-[11px] leading-4 sm:text-xs'
+              title={RIVER_BRAND.slogan}
+            >
+              {RIVER_BRAND.slogan}
+            </span>
+          </div>
         )}
       </Link>
-      <div className='container flex items-center pt-16 sm:pt-0'>
-        <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
+      <div className='absolute top-4 right-4 sm:top-8 sm:right-8'>
+        <LanguageSwitcher />
+      </div>
+      <div className='container flex items-center py-20'>
+        <div className='mx-auto flex w-full flex-col justify-center space-y-4 px-4 py-8 sm:w-[480px] sm:p-8'>
           {children}
         </div>
       </div>

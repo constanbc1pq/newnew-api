@@ -1,0 +1,246 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/* RIVER confluence / cobalt. Adapted from the approved design specification.
+ * Design method: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
+:root {
+  --river-control-radius: 0.5rem;
+  --river-card-radius: 0.75rem;
+  --river-panel-radius: 1rem;
+  --app-header-height: 4rem;
+  --river-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --river-table-row: 3rem;
+}
+
+/* Body-scoped defaults let an explicitly selected legacy preset inherit its
+ * original root palette. Zero specificity preserves explicit sizing choices. */
+:where(body:not([data-theme-preset])),
+:where([data-theme-preset='river']) {
+  --background: #fafafa;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #2457f5;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #525252;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b6b73;
+  --accent: #edf2ff;
+  --accent-foreground: #171717;
+  --border: #e3e5e8;
+  --input: #8b9099;
+  --ring: #2457f5;
+  --destructive: #c9363e;
+  --destructive-foreground: #ffffff;
+  --success: #167c49;
+  --success-foreground: #ffffff;
+  --warning: #8f5b00;
+  --warning-foreground: #ffffff;
+  --info: #2457f5;
+  --info-foreground: #ffffff;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #171717;
+  --sidebar-primary: #2457f5;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #edf2ff;
+  --sidebar-accent-foreground: #2457f5;
+  --sidebar-border: #e3e5e8;
+  --sidebar-ring: #2457f5;
+  --chart-1: #2457f5;
+  --chart-2: #525252;
+  --chart-3: #9bb6ff;
+  --chart-4: #167c49;
+  --chart-5: #8f5b00;
+  --overview-accent-1: #2457f5;
+  --overview-accent-2: #525252;
+  --overview-accent-3: #9bb6ff;
+  --radius: 0.75rem;
+  --river-primary-hover: #1e48d8;
+  --river-primary-pressed: #193cb8;
+  --river-link: #2457f5;
+}
+
+.dark :where(body:not([data-theme-preset])),
+.dark :where([data-theme-preset='river']) {
+  --background: #141415;
+  --foreground: #ededed;
+  --card: #19191b;
+  --card-foreground: #ededed;
+  --popover: #19191b;
+  --popover-foreground: #ededed;
+  --secondary: #232325;
+  --secondary-foreground: #a1a1a6;
+  --muted: #232325;
+  --muted-foreground: #929298;
+  --accent: #232b40;
+  --accent-foreground: #ededed;
+  --border: #353539;
+  --input: #73737b;
+  --ring: #9bb6ff;
+  --destructive: #ff9b9f;
+  --destructive-foreground: #141415;
+  --success: #75d8a8;
+  --success-foreground: #141415;
+  --warning: #e7c46a;
+  --warning-foreground: #141415;
+  --info: #9bb6ff;
+  --info-foreground: #141415;
+  --sidebar: #19191b;
+  --sidebar-foreground: #ededed;
+  --sidebar-accent: #232b40;
+  --sidebar-accent-foreground: #9bb6ff;
+  --sidebar-border: #353539;
+  --sidebar-ring: #9bb6ff;
+  --chart-2: #a1a1a6;
+  --chart-4: #75d8a8;
+  --chart-5: #e7c46a;
+  --overview-accent-2: #a1a1a6;
+  --river-link: #9bb6ff;
+}
+
+[data-theme-preset]:not([data-theme-preset='river']) {
+  --river-primary-hover: color-mix(in srgb, var(--primary) 90%, #000);
+  --river-primary-pressed: color-mix(in srgb, var(--primary) 80%, #000);
+}
+
+[data-theme-radius] {
+  --river-control-radius: calc(var(--radius) * 0.666667);
+  --river-card-radius: var(--radius);
+  --river-panel-radius: calc(var(--radius) * 1.333333);
+}
+
+@layer base {
+  body {
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-slot='table-row'] {
+    height: var(--river-table-row);
+  }
+
+  [data-slot='card'] {
+    transition-property: border-color, box-shadow;
+    transition-duration: 160ms;
+  }
+}
+
+/* Marketing regions share a calm, responsive content rhythm. */
+.river-public-section {
+  padding: 5rem 2rem;
+}
+.river-public-container {
+  width: 100%;
+  max-width: 75rem;
+  margin-inline: auto;
+}
+.dark .river-public-section .text-primary {
+  color: var(--river-link, var(--primary));
+}
+.river-hero-title {
+  max-width: 11ch;
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+:lang(zh-CN) .river-hero-title {
+  max-width: 11em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 767px) {
+  .river-public-section {
+    padding: 3rem 1rem;
+  }
+  [data-slot='button'],
+  [data-slot='input'],
+  [data-slot='select-trigger'],
+  [data-slot='tabs-trigger'] {
+    min-height: 2.75rem;
+  }
+  [data-slot='button'] {
+    min-width: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-animate-fade-up,
+  .landing-animate-fade-in,
+  .landing-animate-scale-in,
+  .landing-animate-fade-left,
+  .landing-animate-fade-right {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+.river-document {
+  width: 100%;
+  max-width: 72ch;
+  padding: 3rem 1rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.river-document :is(pre, table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.river-app-page :is(h1, h2, h3),
+.river-settings-section :is(label, p) {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .river-document {
+    padding: 4rem 2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-theme-scale='sm'] {
+  --river-table-row: 2.5rem;
+}
+
+.river-status-page:not([data-minimal]) {
+  min-height: 100svh;
+}
+[data-slot='sidebar-inset'] .river-status-page:not([data-minimal]) {
+  min-height: 100%;
+}
+
+.dark :is(a, button).text-primary {
+  color: var(--river-link, var(--primary));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='button'],
+  [data-slot='tabs-trigger'],
+  [data-slot='dialog-popup'] {
+    transition-duration: 0ms !important;
+  }
+}

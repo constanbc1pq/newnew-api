@@ -21,6 +21,11 @@ import { useEffect, useCallback } from 'react'
 
 import { DEFAULT_LOGO } from '@/lib/constants'
 import { applyFaviconToDom } from '@/lib/dom-utils'
+import {
+  resolveRiverLogo,
+  resolveRiverName,
+  RIVER_BRAND,
+} from '@/lib/river-brand'
 import { ensureStatus } from '@/lib/status-query'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -84,7 +89,7 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
 
   // Preload logo image when URL changes
   useEffect(() => {
-    const { logo } = config
+    const logo = resolveRiverLogo(config.logo)
 
     // Skip if logo is already loaded
     if (!logo || logo === loadedLogoUrl) return
@@ -94,7 +99,7 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
       logo,
       () => {
         setLoadedLogoUrl(logo)
-        applyFaviconToDom(logo)
+        applyFaviconToDom(RIVER_BRAND.favicon)
       },
       () => {
         if (logo !== DEFAULT_LOGO) {
@@ -110,7 +115,10 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
 
   return {
     ...config,
+    systemName: resolveRiverName(config.systemName),
+    logo: resolveRiverLogo(config.logo),
     loading,
-    logoLoaded: config.logo === loadedLogoUrl && !!loadedLogoUrl,
+    logoLoaded:
+      resolveRiverLogo(config.logo) === loadedLogoUrl && !!loadedLogoUrl,
   }
 }

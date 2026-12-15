@@ -615,3 +615,50 @@ func TestApplyWebSocketSubprotocolAuthorizationReadsRepeatedHeaders(t *testing.T
 	assert.True(t, applyWebSocketSubprotocolAuthorization(header))
 	assert.Equal(t, "Bearer sk-later-field", header.Get("Authorization"))
 }
+
+func TestRiverTokenAuthRestrictsPathsAndModels(t *testing.T) {
+	secret := strings.Repeat("x", 32)
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var op struct{ Op, Token string }
+		if r.Header.Get("Authorization") != "Bearer "+secret || common.DecodeJson(r.Body, &op) != nil || op.Op != "auth" || op.Token != "sk-rvr_fixture" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		payload, _ := common.Marshal(service.RiverIdentity{Agency: 1, Key: "key", Version: "v1", Group: "default", Models: []string{"image"}, Customer: "customer"})
+		_, _ = w.Write(payload)
+	}))
+	defer remote.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", remote.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", secret)
+	engine := gin.New()
+	engine.Use(TokenAuth())
+	handle := func(c *gin.Context) {
+		assert.Negative(t, c.GetInt("id"))
+		assert.Negative(t, c.GetInt("token_id"))
+		assert.True(t, c.GetBool("token_model_limit_enabled"))
+		assert.Equal(t, map[string]bool{"image": true}, c.MustGet("token_model_limit"))
+		c.Status(http.StatusNoContent)
+	}
+	engine.POST("/v1/responses", handle)
+	engine.POST("/v1/embeddings", handle)
+	engine.GET("/v1/models", handle)
+	for _, tc := range []struct {
+		method, path, token string
+		want                int
+	}{
+		{"POST", "/v1/responses", "sk-rvr_fixture", 204},
+		{"POST", "/v1/responses", "sk-rvr_revoked", 401},
+		{"POST", "/v1/embeddings", "sk-rvr_fixture", 403},
+		{"GET", "/v1/models", "sk-rvr_fixture", 200},
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		engine.ServeHTTP(w, req)
+		require.Equal(t, tc.want, w.Code)
+		assert.NotContains(t, w.Body.String(), tc.token)
+		if tc.want == 200 {
+			assert.Contains(t, w.Body.String(), "image")
+		}
+	}
+}

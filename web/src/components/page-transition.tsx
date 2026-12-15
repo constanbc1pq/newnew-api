@@ -21,12 +21,8 @@ import { motion, useReducedMotion, type Variants } from 'motion/react'
 import type { ReactNode } from 'react'
 
 import {
-  CARD_ITEM_VARIANTS,
-  CARD_STAGGER_VARIANTS,
   MOTION_TRANSITION,
   MOTION_VARIANTS,
-  STAGGER_ITEM_VARIANTS,
-  STAGGER_VARIANTS,
   TABLE_ROW_VARIANTS,
   TABLE_STAGGER_VARIANTS,
 } from '@/lib/motion'
@@ -93,22 +89,7 @@ interface StaggerContainerProps {
 }
 
 export function StaggerContainer(props: StaggerContainerProps) {
-  const shouldReduce = useReducedMotion()
-
-  if (shouldReduce) {
-    return <div className={props.className}>{props.children}</div>
-  }
-
-  return (
-    <motion.div
-      variants={props.variants ?? STAGGER_VARIANTS}
-      initial='initial'
-      animate='animate'
-      className={props.className}
-    >
-      {props.children}
-    </motion.div>
-  )
+  return <div className={props.className}>{props.children}</div>
 }
 
 interface StaggerItemProps {
@@ -118,21 +99,14 @@ interface StaggerItemProps {
 }
 
 export function StaggerItem(props: StaggerItemProps) {
-  return (
-    <motion.div
-      variants={props.variants ?? STAGGER_ITEM_VARIANTS}
-      className={props.className}
-    >
-      {props.children}
-    </motion.div>
-  )
+  return <div className={props.className}>{props.children}</div>
 }
 
 export function TableStaggerContainer(props: StaggerContainerProps) {
   const shouldReduce = useReducedMotion()
 
   if (shouldReduce) {
-    return <>{props.children}</>
+    return props.children
   }
 
   return (
@@ -156,30 +130,11 @@ export function TableStaggerRow(props: StaggerItemProps) {
 }
 
 export function CardStaggerContainer(props: StaggerContainerProps) {
-  const shouldReduce = useReducedMotion()
-
-  if (shouldReduce) {
-    return <div className={props.className}>{props.children}</div>
-  }
-
-  return (
-    <motion.div
-      variants={CARD_STAGGER_VARIANTS}
-      initial='initial'
-      animate='animate'
-      className={props.className}
-    >
-      {props.children}
-    </motion.div>
-  )
+  return <div className={props.className}>{props.children}</div>
 }
 
 export function CardStaggerItem(props: StaggerItemProps) {
-  return (
-    <motion.div variants={CARD_ITEM_VARIANTS} className={props.className}>
-      {props.children}
-    </motion.div>
-  )
+  return <div className={props.className}>{props.children}</div>
 }
 
 interface FadeInProps {
@@ -189,23 +144,5 @@ interface FadeInProps {
 }
 
 export function FadeIn(props: FadeInProps) {
-  const shouldReduce = useReducedMotion()
-
-  if (shouldReduce) {
-    return <div className={props.className}>{props.children}</div>
-  }
-
-  return (
-    <motion.div
-      initial={MOTION_VARIANTS.fadeIn.initial}
-      animate={MOTION_VARIANTS.fadeIn.animate}
-      transition={{
-        ...MOTION_TRANSITION.default,
-        delay: props.delay,
-      }}
-      className={props.className}
-    >
-      {props.children}
-    </motion.div>
-  )
+  return <div className={props.className}>{props.children}</div>
 }

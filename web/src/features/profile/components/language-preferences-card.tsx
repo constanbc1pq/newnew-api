@@ -26,6 +26,7 @@ import { TitledCard } from '@/components/ui/titled-card'
 import {
   INTERFACE_LANGUAGE_OPTIONS,
   normalizeInterfaceLanguage,
+  rememberInterfaceLanguage,
 } from '@/i18n/languages'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
@@ -87,6 +88,7 @@ export function LanguagePreferencesCard(props: LanguagePreferencesCardProps) {
       }
 
       props.onProfileUpdate()
+      rememberInterfaceLanguage(nextLanguage)
       toast.success(t('Language preference saved'))
     } catch (error) {
       setCurrentLanguage(previousLanguage)

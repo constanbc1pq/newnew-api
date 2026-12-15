@@ -42,6 +42,7 @@ import {
 } from '@/lib/theme-customization'
 import {
   readThemePreference,
+  migrateRiverThemePreference,
   THEME_STORAGE_KEYS,
   writeThemePreference,
 } from '@/lib/theme-storage'
@@ -89,13 +90,14 @@ const ThemeCustomizationContext =
 export function ThemeCustomizationProvider(props: {
   children: React.ReactNode
 }) {
-  const [preset, _setPreset] = useState<ThemePreset>(() =>
-    readThemePreference<ThemePreset>(
+  const [preset, _setPreset] = useState<ThemePreset>(() => {
+    migrateRiverThemePreference()
+    return readThemePreference<ThemePreset>(
       THEME_STORAGE_KEYS.preset,
       THEME_PRESET_VALUES,
       DEFAULT_THEME_CUSTOMIZATION.preset
     )
-  )
+  })
   const [font, _setFont] = useState<ThemeFont>(() =>
     readThemePreference<ThemeFont>(
       THEME_STORAGE_KEYS.font,

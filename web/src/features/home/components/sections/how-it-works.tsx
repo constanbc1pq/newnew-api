@@ -16,72 +16,56 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Settings, Zap, BarChart3 } from 'lucide-react'
+import { Code, KeyRound, ListChecks } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-
-import { AnimateInView } from '@/components/animate-in-view'
 
 export function HowItWorks() {
   const { t } = useTranslation()
-
   const steps = [
     {
-      num: '1',
-      title: t('Configure'),
-      desc: t(
-        'Add your API keys, set up channels and configure access permissions'
+      icon: KeyRound,
+      title: t('Create an API key'),
+      description: t(
+        'Sign in and create a key with the permissions your application needs.'
       ),
-      icon: <Settings className='size-6' strokeWidth={1.5} />,
     },
     {
-      num: '2',
-      title: t('Connect'),
-      desc: t(
-        'Connect through OpenAI, Claude, Gemini, and other compatible API routes'
+      icon: Code,
+      title: t('Connect your application'),
+      description: t(
+        'Set your gateway base URL, choose an enabled model and send your request.'
       ),
-      icon: <Zap className='size-6' strokeWidth={1.5} />,
     },
     {
-      num: '3',
-      title: t('Monitor'),
-      desc: t('Track usage, costs and performance with real-time analytics'),
-      icon: <BarChart3 className='size-6' strokeWidth={1.5} />,
+      icon: ListChecks,
+      title: t('Review your usage'),
+      description: t('Inspect request records and usage from your console.'),
     },
   ]
-
   return (
-    <section className='border-border/40 relative z-10 border-t px-6 py-24 md:py-32'>
-      <div className='mx-auto max-w-6xl'>
-        <AnimateInView className='mb-16 text-center md:mb-20'>
-          <p className='text-muted-foreground mb-3 text-xs font-medium tracking-widest uppercase'>
-            {t('How It Works')}
-          </p>
-          <h2 className='text-2xl font-bold tracking-tight md:text-3xl'>
-            {t('Three steps to get started')}
-          </h2>
-        </AnimateInView>
-
+    <section className='river-public-section border-border border-t'>
+      <div className='river-public-container'>
+        <h2 className='mb-10 text-2xl font-medium tracking-tight md:text-3xl'>
+          {t('Three steps to get started')}
+        </h2>
         <div className='grid gap-8 md:grid-cols-3 md:gap-12'>
-          {steps.map((step, i) => (
-            <AnimateInView
-              key={step.num}
-              delay={i * 150}
-              animation='fade-up'
-              className='relative flex flex-col items-center text-center'
-            >
-              <div className='relative mb-6'>
-                <div className='text-muted-foreground border-border/50 bg-muted/30 flex size-16 items-center justify-center rounded-2xl border transition-colors'>
-                  {step.icon}
-                </div>
-                <div className='bg-foreground text-background absolute -top-2 -right-2 flex size-6 items-center justify-center rounded-full text-xs font-bold'>
-                  {step.num}
-                </div>
+          {steps.map((step, index) => (
+            <article key={step.title}>
+              <div className='text-primary mb-5 flex items-center gap-3'>
+                <span className='border-border flex size-10 items-center justify-center rounded-lg border text-sm tabular-nums'>
+                  0{index + 1}
+                </span>
+                <step.icon
+                  className='size-5'
+                  strokeWidth={1.5}
+                  aria-hidden='true'
+                />
               </div>
-              <h3 className='mb-2 text-base font-semibold'>{step.title}</h3>
-              <p className='text-muted-foreground max-w-[240px] text-sm leading-relaxed'>
-                {step.desc}
+              <h3 className='mb-3 text-base font-medium'>{step.title}</h3>
+              <p className='text-muted-foreground text-sm leading-6'>
+                {step.description}
               </p>
-            </AnimateInView>
+            </article>
           ))}
         </div>
       </div>

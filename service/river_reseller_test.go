@@ -1,0 +1,96 @@
+package service
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/QuantumNous/new-api/common"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRiverAuthenticationFailsClosed(t *testing.T) {
+	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("a", 32))
+	t.Setenv("RESELLER_INTERNAL_URL", "")
+	_, err := AuthenticateRiverKey("invalid")
+	require.Error(t, err)
+	for _, body := range []string{"{}", "{\"Agency\":1,\"Models\":[\"image\"]}"} {
+		remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Setenv("RESELLER_INTERNAL_URL", remote.URL)
+		_, err = AuthenticateRiverKey("invalid")
+		remote.Close()
+		require.Error(t, err)
+	}
+}
+
+func TestRiverReservationRetryAndOutbox(t *testing.T) {
+	var reservations, settlements atomic.Int32
+	secret := strings.Repeat("a", 32)
+	id := RiverIdentity{Agency: 7, Key: "device", Version: "v1", Customer: "factory", Models: []string{"image"}, Group: "default"}
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var op riverOperation
+		if r.URL.Path != "/internal/gateway" || r.Header.Get("Authorization") != "Bearer "+secret || common.DecodeJson(r.Body, &op) != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if op.Op == "auth" {
+			payload, _ := common.Marshal(id)
+			_, _ = w.Write(payload)
+			return
+		}
+		if op.Key != id.Key || op.Version != id.Version || op.Agency != id.Agency || op.Token != "" || op.Amount <= 0 {
+			w.WriteHeader(400)
+			return
+		}
+		switch op.Op {
+		case "reserve":
+			reservations.Add(1)
+			_, _ = w.Write([]byte("{\"Status\":\"reserved\"}"))
+		case "settle":
+			if settlements.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = w.Write([]byte("{\"Status\":\"settled\"}"))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer remote.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", remote.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", secret)
+	t.Setenv("RESELLER_OUTBOX", t.TempDir())
+	identity, err := AuthenticateRiverKey("test-credential")
+	require.NoError(t, err)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Set(RiverIdentityKey, identity)
+	info := &relaycommon.RelayInfo{RequestId: "request", OriginModelName: "image"}
+	require.Nil(t, PreConsumeBilling(ctx, 100, info))
+	require.Nil(t, PreConsumeBilling(ctx, 80, info))
+	require.Nil(t, PreConsumeBilling(ctx, 120, info))
+	require.Equal(t, int32(2), reservations.Load())
+	require.Error(t, SettleBilling(ctx, info, 90))
+	info.Billing.Refund(ctx)
+	require.False(t, info.Billing.NeedsRefund())
+	paths, err := filepath.Glob(filepath.Join(riverOutbox(), "*.json"))
+	require.NoError(t, err)
+	require.Len(t, paths, 1)
+	b, err := os.ReadFile(paths[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "test-credential")
+	var op riverOperation
+	require.NoError(t, common.Unmarshal(b, &op))
+	require.Equal(t, "settle", op.Op)
+	require.NoError(t, deliverRiver(paths[0], op))
+	require.NoFileExists(t, paths[0])
+	require.NoError(t, SettleBilling(ctx, info, 90))
+	require.Equal(t, int32(2), settlements.Load())
+}

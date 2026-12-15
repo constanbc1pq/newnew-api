@@ -21,13 +21,15 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+
+import { StatusPage } from './status-page'
 
 const FEEDBACK_URL = 'https://github.com/QuantumNous/new-api/issues'
 
 type GeneralErrorProps = React.HTMLAttributes<HTMLDivElement> & {
   minimal?: boolean
   error?: unknown
+  statusCode?: number
 }
 
 function getHttpStatus(error: unknown): number | undefined {
@@ -42,6 +44,7 @@ export function GeneralError({
   className,
   minimal = false,
   error,
+  statusCode,
 }: GeneralErrorProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -78,22 +81,15 @@ export function GeneralError({
     : t('Please try again later.')
 
   return (
-    <div className={cn('h-svh w-full', className)}>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
-        {!minimal && status !== undefined && (
-          <h1 className='text-[7rem] leading-tight font-bold'>{status}</h1>
-        )}
-        <span className='font-medium'>{title}</span>
-        <p className='text-muted-foreground text-center'>
-          {t('We apologize for the inconvenience.')} <br /> {description}
-        </p>
-        {!minimal && (
-          <p className='text-muted-foreground text-center text-sm'>
-            {t('If this keeps happening, please report it on GitHub Issues.')}
-          </p>
-        )}
-        {!minimal && (
-          <div className='mt-6 flex flex-wrap justify-center gap-4'>
+    <StatusPage
+      code={status ?? statusCode}
+      title={title}
+      minimal={minimal}
+      className={className}
+      description={`${t('We apologize for the inconvenience.')} ${description}`}
+      action={
+        !minimal && (
+          <div className='flex flex-wrap justify-center gap-3'>
             <Button variant='outline' onClick={() => history.go(-1)}>
               {t('Go Back')}
             </Button>
@@ -113,8 +109,12 @@ export function GeneralError({
               {t('Back to Home')}
             </Button>
           </div>
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   )
+}
+
+export function InternalServerError() {
+  return <GeneralError statusCode={500} />
 }

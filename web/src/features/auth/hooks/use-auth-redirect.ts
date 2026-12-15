@@ -24,6 +24,10 @@ import {
   getSavedLanguage,
   sanitizeAuthRedirect,
 } from '@/features/auth/lib/auth-redirect'
+import {
+  readInterfaceLanguagePreference,
+  rememberInterfaceLanguage,
+} from '@/i18n/languages'
 import { applyAuthBundle, isAuthBundle } from '@/lib/api'
 import { AuthOperationError } from '@/lib/secure-verification'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
@@ -58,10 +62,14 @@ export function useAuthRedirect() {
         return
       }
       applyAuthBundle(bundle)
-      const savedLang = getSavedLanguage(bundle.user)
+      const savedLang = getSavedLanguage(
+        bundle.user,
+        readInterfaceLanguagePreference()
+      )
       if (savedLang && savedLang !== i18n.language) {
         await i18n.changeLanguage(savedLang)
       }
+      if (savedLang) rememberInterfaceLanguage(savedLang)
 
       const targetPath =
         sanitizeAuthRedirect(redirectTo, window.location.origin) ?? '/dashboard'

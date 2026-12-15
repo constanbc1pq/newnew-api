@@ -17,12 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Construction } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
+import { HeaderLogo } from '@/components/layout/components/header-logo'
 import { RichContent } from '@/components/rich-content'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useSystemConfig } from '@/hooks/use-system-config'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -31,42 +33,41 @@ import { getAboutContent } from './api'
 function EmptyAboutState() {
   const { t } = useTranslation()
   const currentYear = new Date().getFullYear()
+  const { systemName, logo } = useSystemConfig()
 
   return (
-    <div className='flex min-h-[60vh] items-center justify-center p-8'>
+    <div className='river-document flex min-h-[60vh] items-center justify-center'>
       <div className='max-w-2xl space-y-6 text-center'>
         <div className='flex justify-center'>
-          <Construction className='text-muted-foreground h-24 w-24' />
+          <HeaderLogo
+            src={logo}
+            alt={systemName}
+            loading={false}
+            logoLoaded
+            className='size-16 object-contain'
+          />
         </div>
         <div className='space-y-2'>
-          <h2 className='text-2xl font-bold'>{t('No About Content Set')}</h2>
-          <p className='text-muted-foreground'>
+          <h1 className='text-3xl font-medium tracking-tight'>{systemName}</h1>
+          <p className='text-lg'>{t('Where intelligence meets.')}</p>
+          <p className='text-muted-foreground leading-relaxed'>
             {t(
-              'The administrator has not configured any about content yet. You can set it in the settings page, supporting HTML or URL.'
+              'Manage API keys, explore model pricing and inspect usage through one clear interface.'
             )}
           </p>
         </div>
         <div className='space-y-4 text-sm'>
           <p>
-            {t('New API Project Repository:')}{' '}
             <a
               href='https://github.com/QuantumNous/new-api'
               target='_blank'
               rel='noopener noreferrer'
               className='text-primary hover:underline'
             >
-              {t('https://github.com/QuantumNous/new-api')}
+              {t('GitHub')}
             </a>
           </p>
           <p className='text-muted-foreground'>
-            <a
-              href='https://github.com/QuantumNous/new-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('NewAPI')}
-            </a>{' '}
             © {currentYear}{' '}
             <a
               href='https://github.com/QuantumNous'
@@ -115,7 +116,7 @@ function EmptyAboutState() {
 
 export function About() {
   const { t } = useTranslation()
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['about-content'],
     queryFn: async () => requireServerSuccess(await getAboutContent()),
   })
@@ -138,6 +139,19 @@ export function About() {
     )
   }
 
+  if (isError) {
+    return (
+      <PublicLayout>
+        <ErrorState
+          title={t('Failed to load')}
+          onRetry={() => {
+            void refetch()
+          }}
+        />
+      </PublicLayout>
+    )
+  }
+
   if (!hasContent) {
     return (
       <PublicLayout>
@@ -151,7 +165,7 @@ export function About() {
       <PublicLayout showMainContainer={false}>
         <iframe
           src={rawContent}
-          className='h-[calc(100vh-3.5rem)] w-full border-0'
+          className='h-[calc(100dvh-var(--app-header-height))] w-full border-0'
           title={t('About')}
           sandbox='allow-forms allow-popups allow-popups-to-escape-sandbox allow-scripts'
         />
@@ -174,7 +188,7 @@ export function About() {
 
   return (
     <PublicLayout>
-      <div className='mx-auto max-w-6xl px-4 py-8'>
+      <div className='river-document mx-auto'>
         <RichContent
           mode='markdown'
           content={rawContent}

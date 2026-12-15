@@ -26,6 +26,10 @@ import {
 } from '@/context/theme-customization-provider'
 import { ThemeProvider, useTheme } from '@/context/theme-provider'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
+import {
+  RIVER_THEME_MIGRATION_KEY,
+  RIVER_LEGACY_PRESET_KEY,
+} from '@/lib/theme-storage'
 
 const savedPreferences = {
   'newapi:theme:v1:mode': 'dark',
@@ -96,6 +100,7 @@ function ThemeFixture() {
 
 beforeEach(() => {
   localStorage.clear()
+  localStorage.setItem(RIVER_THEME_MIGRATION_KEY, '1')
 })
 
 afterEach(() => {
@@ -113,6 +118,25 @@ afterEach(() => {
 })
 
 describe('theme preference persistence', () => {
+  it('migrates only the old palette while retaining readable preferences and authentication data', () => {
+    localStorage.removeItem(RIVER_THEME_MIGRATION_KEY)
+    for (const [key, value] of Object.entries(savedPreferences)) {
+      localStorage.setItem(key, value)
+    }
+    localStorage.setItem('user', 'preserve-user')
+    const first = render(<ThemeFixture />)
+    expect(document.body).not.toHaveAttribute('data-theme-preset')
+    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
+    expect(document.body).toHaveAttribute('data-theme-scale', 'sm')
+    expect(document.documentElement).toHaveClass('dark')
+    expect(localStorage.getItem(RIVER_LEGACY_PRESET_KEY)).toBe('rose-garden')
+    expect(localStorage.getItem('user')).toBe('preserve-user')
+    first.unmount()
+    render(<ThemeFixture />)
+    expect(localStorage.getItem(RIVER_LEGACY_PRESET_KEY)).toBe('rose-garden')
+    expect(document.body).not.toHaveAttribute('data-theme-preset')
+  })
+
   it('starts with defaults when only shared legacy theme cookies exist', () => {
     document.cookie = 'theme_preset=ocean-breeze; path=/'
     document.cookie = 'vite-ui-theme=dark; path=/'
@@ -126,7 +150,7 @@ describe('theme preference persistence', () => {
     expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
     expect(document.documentElement).toHaveClass('light')
     expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
     expect(document.body).not.toHaveAttribute('data-theme-radius')
     expect(document.body).not.toHaveAttribute('data-theme-scale')
     expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
@@ -172,7 +196,7 @@ describe('theme preference persistence', () => {
     expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
     expect(document.documentElement).toHaveClass('light')
     expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
     expect(document.body).not.toHaveAttribute('data-theme-radius')
     expect(document.body).not.toHaveAttribute('data-theme-scale')
     expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
@@ -194,7 +218,7 @@ describe('theme preference persistence', () => {
 
       expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
       expect(document.body).not.toHaveAttribute('data-theme-preset')
-      expect(document.body).toHaveAttribute('data-theme-font', 'system')
+      expect(document.body).toHaveAttribute('data-theme-font', 'sans')
       expect(document.body).not.toHaveAttribute('data-theme-radius')
       expect(document.body).not.toHaveAttribute('data-theme-scale')
       expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
@@ -269,20 +293,20 @@ describe('theme font selection', () => {
     expect(document.body).toHaveAttribute('data-theme-font', 'sans')
   })
 
-  it('restores the browser font after selecting Auto and remounting', async () => {
+  it('restores the River preset font after selecting Auto and remounting', async () => {
     localStorage.setItem('newapi:theme:v1:font', 'sans')
     const user = userEvent.setup()
     const first = render(<ThemeFixture />)
 
     await user.click(screen.getByRole('button', { name: 'Auto font' }))
 
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
     expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
 
     first.unmount()
     render(<ThemeFixture />)
 
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
+    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
   })
 
   it('uses the preset font in Auto and restores the browser font on the default preset', async () => {

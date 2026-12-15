@@ -24,6 +24,7 @@ import (
 func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
 	info.BillingImageCount = nil
+	info.ObservedImageCount = 0
 	info.ImageRequestCount = 0
 
 	imageReq, ok := info.Request.(*dto.ImageRequest)
@@ -168,6 +169,9 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		imageN = common.QuotaRound(count)
 	}
 
+	if _, ok := c.Get(service.RiverIdentityKey); ok && info.ObservedImageCount == 0 && usage.(*dto.Usage).TotalTokens == 0 {
+		c.Set(service.RiverReviewKey, true)
+	}
 	if usage.(*dto.Usage).TotalTokens == 0 {
 		usage.(*dto.Usage).TotalTokens = 1
 	}

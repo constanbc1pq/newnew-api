@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useEffect, useState } from 'react'
+
 import { cn } from '@/lib/utils'
 
 interface HeaderLogoProps {
@@ -37,12 +39,28 @@ export function HeaderLogo({
   logoLoaded,
   className,
 }: HeaderLogoProps) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [src])
+
+  if (failed) {
+    return (
+      <span
+        role='img'
+        aria-label={alt}
+        className='text-foreground text-[9px] font-semibold'
+      >
+        RIVER
+      </span>
+    )
+  }
+
   return (
     <img
       src={src}
       alt={alt}
+      onError={() => setFailed(true)}
       className={cn(
-        'h-6 w-6 rounded-full transition-opacity duration-200',
+        'h-7 w-7 object-contain transition-opacity duration-160',
         !loading && logoLoaded ? 'opacity-100' : 'opacity-0',
         className
       )}

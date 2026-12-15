@@ -17,62 +17,74 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 export const INTERFACE_LANGUAGE_OPTIONS = [
-  { code: 'zhCN', label: '简体中文' },
   { code: 'en', label: 'English' },
-  { code: 'fr', label: 'Français' },
-  { code: 'ru', label: 'Русский' },
-  { code: 'ja', label: '日本語' },
-  { code: 'vi', label: 'Tiếng Việt' },
-  { code: 'zhTW', label: '繁體中文' },
+  { code: 'zhCN', label: '简体中文' },
 ] as const
 
 export type InterfaceLanguageCode =
   (typeof INTERFACE_LANGUAGE_OPTIONS)[number]['code']
 
-export function normalizeInterfaceLanguage(value?: string | null): string {
-  if (!value) return 'en'
-
-  let normalized = value.trim().replaceAll('_', '-').toLowerCase()
-  if (
-    value === 'zh-TW' ||
-    value === 'zh-HK' ||
-    value === 'zh-MO' ||
-    value === 'zhTW'
-  ) {
-    normalized = 'zhTW'
-  }
-  if (value === 'zh-CN' || value === 'zh-Hans' || value === 'zhCN') {
-    normalized = 'zhCN'
-  }
-
-  return INTERFACE_LANGUAGE_OPTIONS.some((lang) => lang.code === normalized)
-    ? normalized
-    : 'en'
+export function normalizeInterfaceLanguage(
+  value?: string | null
+): InterfaceLanguageCode {
+  return convertDetectedLanguage(value ?? '')
 }
 
 /**
  * Map a browser-detected locale onto the interface language codes this project
  * uses with i18next (`zhCN` / `zhTW`).
  *
- * Browsers report standard BCP-47 tags (`zh-CN`, `zh-TW`, `zh-Hant`, `zh`, ...),
- * but `supportedLngs`/resources use the non-standard camelCase codes, so without
- * this mapping a Chinese browser would never match and fall back to English.
- * Non-Chinese codes are returned unchanged so i18next's own `supportedLngs`
- * matching still applies (e.g. `fr-FR` -> `fr`, `ja` -> `ja`).
+ * Chinese language tags and Chinese regions use Simplified Chinese in this
+ * release. All other regions fall back to English. This uses the browser's
+ * locale, not device geolocation or an external IP lookup.
  */
-export function convertDetectedLanguage(value: string): string {
+export function convertDetectedLanguage(value: string): InterfaceLanguageCode {
   const lower = value.trim().replaceAll('_', '-').toLowerCase()
-  if (!lower.startsWith('zh')) return value
   if (
+    /^zh(?:-|$)/.test(lower) ||
+    lower === 'zhcn' ||
     lower === 'zhtw' ||
-    lower === 'zh-tw' ||
-    lower === 'zh-hk' ||
-    lower === 'zh-mo' ||
-    lower.startsWith('zh-hant')
+    /-(cn|tw|hk|mo)(?:-|$)/.test(lower)
   ) {
-    return 'zhTW'
+    return 'zhCN'
   }
-  return 'zhCN'
+  return 'en'
+}
+
+export const LANGUAGE_PREFERENCE_KEY = 'river:interface-language:v1'
+
+/** Only explicit choices are persisted; automatic detection runs on each visit. */
+export function rememberInterfaceLanguage(value: string): void {
+  try {
+    window.localStorage.setItem(
+      LANGUAGE_PREFERENCE_KEY,
+      normalizeInterfaceLanguage(value)
+    )
+  } catch {
+    // Language switching must remain usable when browser storage is blocked.
+  }
+}
+
+export function readInterfaceLanguagePreference():
+  | InterfaceLanguageCode
+  | undefined {
+  if (typeof window === 'undefined') return undefined
+  try {
+    const preferred = window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY)
+    if (preferred === 'en' || preferred === 'zhCN') return preferred
+
+    // Preserve supported pre-River preferences without accepting inactive
+    // locales or removing unrelated authentication and theme preferences.
+    const legacy = window.localStorage.getItem('i18nextLng')
+    if (legacy && /^(en(?:-|$)|zh(?:-|$)|zhcn$|zhtw$)/i.test(legacy)) {
+      const language = normalizeInterfaceLanguage(legacy)
+      rememberInterfaceLanguage(language)
+      return language
+    }
+  } catch {
+    // Continue to navigator detection when storage is unavailable.
+  }
+  return undefined
 }
 
 /**

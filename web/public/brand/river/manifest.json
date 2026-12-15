@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "brand": "RIVER",
+  "concept": "confluence",
+  "reference": "design/river-brand/reference/river-confluence-cobalt-approved.png",
+  "markBounds": {
+    "width": 240,
+    "height": 240
+  },
+  "colors": {
+    "cobalt": "#2457F5",
+    "white": "#FFFFFF",
+    "ink": "#171717"
+  },
+  "wordmark": "Outlined Latin geometry and fixed Chinese glyph paths; SVG mark and wordmarks do not require web fonts.",
+  "assets": [
+    "apple-touch-icon-v1.png",
+    "avatar-1024-v1.png",
+    "avatar-512-v1.png",
+    "favicon-v1.ico",
+    "favicon-v1.svg",
+    "icon-192-v1.png",
+    "icon-512-v1.png",
+    "mark-1024-v1.png",
+    "mark-128-v1.png",
+    "mark-16-v1.png",
+    "mark-24-v1.png",
+    "mark-256-v1.png",
+    "mark-32-v1.png",
+    "mark-48-v1.png",
+    "mark-512-v1.png",
+    "mark-64-v1.png",
+    "mark-cobalt-v1.svg",
+    "mark-ink-v1.svg",
+    "mark-white-v1.svg",
+    "share-v1.png",
+    "share-v1.svg",
+    "share-zh-v1.png",
+    "share-zh-v1.svg",
+    "wordmark-bilingual-cobalt-v1.svg",
+    "wordmark-bilingual-ink-v1.svg",
+    "wordmark-bilingual-white-v1.svg",
+    "wordmark-cobalt-v1.svg",
+    "wordmark-ink-v1.svg",
+    "wordmark-white-v1.svg"
+  ],
+  "sourceAttribution": "Brand direction supplied by the user. Design method: unslop by Damir Sokolovsky, CC BY 4.0; adapted for RIVER.",
+  "methodAttribution": {
+    "name": "unslop",
+    "author": "Damir Sokolovsky (@heydamir)",
+    "source": "https://github.com/heydamir/unslop",
+    "revision": "a6f121eee5f29c2f74976b75456feae8b66afb3a",
+    "license": "CC BY 4.0",
+    "adaptation": "Design system adapted for RIVER; no endorsement implied."
+  }
+}

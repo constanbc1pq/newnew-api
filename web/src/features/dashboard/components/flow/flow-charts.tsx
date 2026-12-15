@@ -256,7 +256,7 @@ function formatFlowMetricNumber(value: number): string {
 
 export function FlowCharts(props: FlowChartsProps) {
   const { t } = useTranslation()
-  const { resolvedTheme, themeReady } = useChartTheme()
+  const { themeName, themeReady, chartPalette } = useChartTheme()
   const textColor = useThemeColor('--foreground')
   const chartInstanceRef = useRef<IVChart | null>(null)
   const user = useAuthStore((state) => state.auth.user)
@@ -350,6 +350,7 @@ export function FlowCharts(props: FlowChartsProps) {
   const flowData = useMemo(
     () =>
       buildDashboardFlowData(isLoading ? [] : (flowRows ?? []), metric, {
+        colorPalette: chartPalette,
         role: flowRole,
         selectedUsers,
         selectedNodes,
@@ -363,6 +364,7 @@ export function FlowCharts(props: FlowChartsProps) {
         otherNodeLabel: (kind) => t(FLOW_OTHER_NODE_LABEL_KEYS[kind]),
       }),
     [
+      chartPalette,
       flowRole,
       flowRows,
       isLoading,
@@ -472,7 +474,7 @@ export function FlowCharts(props: FlowChartsProps) {
       ),
     [chartTitle, flowData.flow, t, textColor]
   )
-  const chartTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
+  const chartTheme = themeName
   const chartKey = [
     metric,
     topNodeLimit,
@@ -487,7 +489,7 @@ export function FlowCharts(props: FlowChartsProps) {
     visibleStages.join(','),
     maskSensitive ? 'masked' : 'plain',
     flowRows?.length ?? 0,
-    resolvedTheme,
+    themeName,
   ].join('-')
   const displayState = flowDisplayState({
     isLoading,

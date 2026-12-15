@@ -48,6 +48,18 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 		}
 		return nil
 	}
+	if raw, ok := riverIdentity(c); ok {
+		identity, valid := raw.(RiverIdentity)
+		if !valid {
+			return types.NewErrorWithStatusCode(errRiverDenied, types.ErrorCodeInvalidRequest, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+		session, err := newRiverBilling(relayInfo, identity, preConsumedQuota)
+		if err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+		relayInfo.Billing = session
+		return nil
+	}
 	session, apiErr := NewBillingSession(c, relayInfo, preConsumedQuota)
 	if apiErr != nil {
 		return apiErr
@@ -63,6 +75,16 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 // SettleBilling 执行计费结算。如果 RelayInfo 上有 BillingSession 则通过 session 结算，
 // 否则回退到旧的 PostConsumeQuota 路径（兼容按次计费等场景）。
 func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuota int) error {
+	if _, ok := riverIdentity(ctx); ok || relayInfo.BillingSource == riverSource {
+		b, valid := relayInfo.Billing.(*riverBilling)
+		if !valid {
+			return errRiverDenied
+		}
+		if relayInfo.QuotaClamp != nil || (relayInfo.StreamStatus != nil && !relayInfo.StreamStatus.IsNormalEnd()) || (ctx != nil && ctx.GetBool(RiverReviewKey)) {
+			return b.finish("review", actualQuota)
+		}
+		return b.Settle(actualQuota)
+	}
 	if relayInfo.Billing != nil {
 		preConsumed := relayInfo.Billing.GetPreConsumedQuota()
 		delta := actualQuota - preConsumed

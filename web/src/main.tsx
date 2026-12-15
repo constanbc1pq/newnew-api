@@ -26,12 +26,17 @@ import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { createAppQueryClient } from '@/lib/query-client'
+import {
+  resolveRiverName,
+  getRiverPageTitleKey,
+  RIVER_BRAND,
+} from '@/lib/river-brand'
 import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
 
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
-import './i18n/config'
+import i18n from './i18n/config'
 // Generated Routes
 import { routeTree } from './routeTree.gen'
 
@@ -71,17 +76,54 @@ if (!rootElement) {
 ;(function initSystemBranding() {
   try {
     if (typeof window === 'undefined' || typeof document === 'undefined') return
+    let activeName: string = RIVER_BRAND.name
     const apply = (name: string) => {
-      document.title = name
+      activeName = resolveRiverName(name)
+      const displayName =
+        activeName === RIVER_BRAND.name && i18n.resolvedLanguage === 'zhCN'
+          ? RIVER_BRAND.nameZh
+          : activeName
+      const pageKey = getRiverPageTitleKey(router.state.location.pathname)
+      const title = pageKey
+        ? `${i18n.t(pageKey)} · ${displayName}`
+        : displayName
+      document.title = title
       const metaTitle = document.querySelector(
         'meta[name="title"]'
       ) as HTMLMetaElement | null
-      if (metaTitle) metaTitle.setAttribute('content', name)
+      if (metaTitle) metaTitle.setAttribute('content', title)
+      document
+        .querySelector('meta[property="og:title"]')
+        ?.setAttribute('content', title)
+      document
+        .querySelector('meta[name="description"]')
+        ?.setAttribute(
+          'content',
+          i18n.t(
+            'Manage API keys, explore model pricing and inspect usage through one clear interface.'
+          )
+        )
+      document
+        .querySelector('meta[property="og:description"]')
+        ?.setAttribute('content', i18n.t('Where intelligence meets.'))
+      const shareImage =
+        i18n.resolvedLanguage === 'zhCN'
+          ? RIVER_BRAND.shareZh
+          : RIVER_BRAND.share
+      document
+        .querySelector('meta[property="og:image"]')
+        ?.setAttribute(
+          'content',
+          new URL(shareImage, window.location.origin).href
+        )
     }
     // Cache-first
     const cached = readCachedStatus()
+    apply(activeName)
     if (cached?.system_name) apply(cached.system_name as string)
-    if (cached?.logo) applyFaviconToDom(cached.logo as string)
+    applyFaviconToDom(RIVER_BRAND.favicon)
+    i18n.on('languageChanged', () => apply(activeName))
+    router.subscribe('onResolved', () => apply(activeName))
 
     // Background refresh through the shared cache. This primes ['status']
     // before React mounts, so the root guard and every status consumer reuse
@@ -91,7 +133,7 @@ if (!rootElement) {
       .ensureQueryData(statusQueryOptions)
       .then((s) => {
         if (s?.system_name) apply(s.system_name as string)
-        if (s?.logo) applyFaviconToDom(s.logo as string)
+        applyFaviconToDom(RIVER_BRAND.favicon)
       })
       .catch(() => {
         /* empty */

@@ -26,7 +26,10 @@ import {
 } from '@/components/ui/sidebar'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { RIVER_BRAND } from '@/lib/river-brand'
 import { cn } from '@/lib/utils'
+
+import { HeaderLogo } from './header-logo'
 
 type SystemBrandProps = {
   defaultName?: string
@@ -48,12 +51,11 @@ type SystemBrandProps = {
 export function SystemBrand(props: SystemBrandProps) {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const { logo } = useSystemConfig()
+  const { logo, systemName } = useSystemConfig()
 
   const variant = props.variant ?? 'sidebar'
-  const name = status?.system_name || props.defaultName || 'New API'
-  const version =
-    status?.version || props.defaultVersion || t('Unknown version')
+  const name =
+    systemName || status?.system_name || props.defaultName || RIVER_BRAND.name
 
   if (variant === 'inline') {
     return (
@@ -61,18 +63,30 @@ export function SystemBrand(props: SystemBrandProps) {
         to='/'
         aria-label={t('Go to home')}
         className={cn(
-          'text-foreground inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium transition-colors outline-none select-none',
+          'text-foreground inline-flex h-12 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium transition-colors outline-none select-none',
           'hover:bg-accent focus-visible:ring-ring/40 focus-visible:ring-2'
         )}
       >
-        <div className='flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md'>
-          <img
+        <div className='flex size-7 shrink-0 items-center justify-center'>
+          <HeaderLogo
             src={logo}
             alt={t('Logo')}
-            className='size-full rounded-md object-cover'
+            loading={false}
+            logoLoaded
+            className='size-full object-contain'
           />
         </div>
-        <span className='max-w-[12rem] truncate'>{name}</span>
+        <div className='grid min-w-0'>
+          <span className='max-w-[12rem] truncate text-xl font-semibold tracking-tight'>
+            {name}
+          </span>
+          <span
+            className='text-muted-foreground truncate text-[11px] leading-4 sm:text-xs'
+            title={RIVER_BRAND.slogan}
+          >
+            {RIVER_BRAND.slogan}
+          </span>
+        </div>
       </Link>
     )
   }
@@ -85,16 +99,25 @@ export function SystemBrand(props: SystemBrandProps) {
           className='hover:text-sidebar-foreground active:text-sidebar-foreground cursor-default hover:bg-transparent active:bg-transparent'
           render={<div />}
         >
-          <div className='flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg'>
-            <img
+          <div className='flex aspect-square size-8 items-center justify-center'>
+            <HeaderLogo
               src={logo}
               alt={t('Logo')}
-              className='size-full rounded-lg object-cover'
+              loading={false}
+              logoLoaded
+              className='size-full object-contain'
             />
           </div>
           <div className='grid flex-1 text-start text-sm leading-tight group-data-[collapsible=icon]:hidden'>
-            <span className='truncate font-semibold'>{name}</span>
-            <span className='truncate text-xs'>{version}</span>
+            <span className='truncate text-xl font-semibold tracking-tight'>
+              {name}
+            </span>
+            <span
+              className='text-muted-foreground truncate text-xs'
+              title={RIVER_BRAND.slogan}
+            >
+              {RIVER_BRAND.slogan}
+            </span>
           </div>
         </SidebarMenuButton>
       </SidebarMenuItem>

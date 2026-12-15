@@ -34,7 +34,11 @@ const chart = vi.hoisted(() =>
 )
 vi.mock('@visactor/react-vchart', () => ({ VChart: chart }))
 vi.mock('@visactor/vchart', () => ({
-  ThemeManager: { setCurrentTheme: vi.fn() },
+  ThemeManager: {
+    setCurrentTheme: vi.fn(),
+    registerTheme: vi.fn(),
+    getTheme: () => ({ colorScheme: { default: { palette: {} } } }),
+  },
 }))
 
 let client: QueryClient

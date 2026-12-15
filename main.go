@@ -193,6 +193,7 @@ func main() {
 	InjectGoogleAnalytics()
 
 	// 设置路由
+	service.StartRiverOutbox()
 	router.SetRouter(server, router.WebAssets{
 		BuildFS:   buildFS,
 		IndexPage: indexPage,

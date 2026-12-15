@@ -25,6 +25,25 @@ export const THEME_STORAGE_KEYS = {
   contentLayout: 'newapi:theme:v1:content-layout',
 } as const
 
+export const RIVER_THEME_MIGRATION_KEY = 'river:theme-migration:v1'
+export const RIVER_LEGACY_PRESET_KEY = 'river:legacy-theme-preset:v1'
+
+/** Migrate only the palette, preserving mode, readable sizing and user data. */
+export function migrateRiverThemePreference(): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (window.localStorage.getItem(RIVER_THEME_MIGRATION_KEY)) return
+    const legacy = window.localStorage.getItem(THEME_STORAGE_KEYS.preset)
+    if (legacy && legacy !== 'river') {
+      window.localStorage.setItem(RIVER_LEGACY_PRESET_KEY, legacy)
+    }
+    window.localStorage.setItem(THEME_STORAGE_KEYS.preset, 'river')
+    window.localStorage.setItem(RIVER_THEME_MIGRATION_KEY, '1')
+  } catch {
+    // Defaults still use the River palette when storage is blocked.
+  }
+}
+
 export function readThemePreference<T extends string>(
   key: string,
   allowed: ReadonlySet<T>,

@@ -86,7 +86,7 @@ export const useSystemConfigStore = create<SystemConfigState>()(
             ...newConfig,
             currency: {
               ...state.config.currency,
-              ...(newConfig.currency ?? {}),
+              ...newConfig.currency,
             },
           },
         })),
@@ -95,6 +95,18 @@ export const useSystemConfigStore = create<SystemConfigState>()(
     }),
     {
       name: 'system-config-storage',
+      version: 1,
+      migrate: (persistedState) => {
+        const previous = persistedState as Partial<SystemConfigState>
+        return {
+          config: previous.config ?? {
+            systemName: DEFAULT_SYSTEM_NAME,
+            logo: DEFAULT_LOGO,
+            currency: { ...DEFAULT_CURRENCY_CONFIG },
+          },
+          loadedLogoUrl: '',
+        }
+      },
       partialize: (state) => ({
         config: state.config,
         loadedLogoUrl: state.loadedLogoUrl,

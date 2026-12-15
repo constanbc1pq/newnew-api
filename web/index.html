@@ -6,12 +6,17 @@
     <meta name="google" content="notranslate" />
 
     <!-- Primary Meta Tags -->
-    <title>New API</title>
-    <meta name="title" content="New API" />
+    <title>RIVER</title>
+    <meta name="title" content="RIVER" />
     <meta
       name="description"
-      content="Unified AI API gateway and admin dashboard."
+      content="RIVER AI Gateway. Where intelligence meets."
     />
+    <link rel="icon" type="image/svg+xml" href="/brand/river/favicon-v1.svg" />
+    <link rel="apple-touch-icon" href="/brand/river/apple-touch-icon-v1.png" />
+    <meta property="og:title" content="RIVER · AI Gateway" />
+    <meta property="og:description" content="Where intelligence meets." />
+    <meta property="og:image" content="/brand/river/share-v1.png" />
 
     <meta name="theme-color" content="#fff" />
     <!-- Resolve the theme before first paint so the page never flashes light
@@ -29,6 +34,17 @@
             : 'light'
         }
         document.documentElement.classList.add(theme)
+        // Product palette migration changes no authentication or sizing keys.
+        try {
+          if (!localStorage.getItem('river:theme-migration:v1')) {
+            var oldPreset = localStorage.getItem('newapi:theme:v1:preset')
+            if (oldPreset && oldPreset !== 'river') {
+              localStorage.setItem('river:legacy-theme-preset:v1', oldPreset)
+            }
+            localStorage.setItem('newapi:theme:v1:preset', 'river')
+            localStorage.setItem('river:theme-migration:v1', '1')
+          }
+        } catch (e) {}
       })()
     </script>
     <!--umami-->

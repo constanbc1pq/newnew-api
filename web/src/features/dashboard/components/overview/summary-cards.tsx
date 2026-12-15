@@ -19,9 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, Flame, ShieldCheck, TrendingDown } from 'lucide-react'
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
 import { StaggerContainer, StaggerItem } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
 import { getUserQuotaDates } from '@/features/dashboard/api'
@@ -36,6 +39,12 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { StatCard } from '../ui/stat-card'
+
+const UsageTrend = lazy(() =>
+  import('../models/consumption-distribution-chart').then((module) => ({
+    default: module.ConsumptionDistributionChart,
+  }))
+)
 
 const SUMMARY_SPARKLINE_BUCKETS = 12
 
@@ -229,6 +238,32 @@ export function SummaryCards() {
     runwayDisplay = t('No recent usage')
   }
 
+  let trendContent: ReactNode
+  if (usageTrendQuery.isError) {
+    trendContent = (
+      <ErrorState
+        title={t('Failed to load')}
+        onRetry={() => {
+          void usageTrendQuery.refetch()
+        }}
+      />
+    )
+  } else if (usageTrendQuery.isLoading) {
+    trendContent = <LoadingState />
+  } else if (!usageTrendQuery.data?.data?.length) {
+    trendContent = <EmptyState title={t('No recent usage')} />
+  } else {
+    trendContent = (
+      <Suspense fallback={<LoadingState />}>
+        <UsageTrend
+          data={usageTrendQuery.data.data}
+          timeGranularity='hour'
+          defaultChartType='area'
+        />
+      </Suspense>
+    )
+  }
+
   const items = useSummaryCardsConfig({
     ...summaryValues,
     todayUsageDisplay,
@@ -253,7 +288,7 @@ export function SummaryCards() {
   })
 
   return (
-    <div className='bg-card overflow-hidden rounded-2xl border shadow-xs'>
+    <div className='bg-card overflow-hidden rounded-[var(--river-card-radius)] border shadow-none'>
       <div className='grid xl:grid-cols-[minmax(0,1fr)_19rem]'>
         <div className='flex flex-col gap-2.5 p-3 sm:gap-3 sm:p-5'>
           <div className='flex flex-wrap items-start justify-between gap-3'>
@@ -286,9 +321,10 @@ export function SummaryCards() {
               </StaggerItem>
             ))}
           </StaggerContainer>
+          <div className='min-w-0 border-t pt-4'>{trendContent}</div>
         </div>
 
-        <div className='flex flex-col justify-between gap-3 border-t bg-[linear-gradient(135deg,color-mix(in_oklch,var(--overview-accent-2)_12%,var(--background))_0%,color-mix(in_oklch,oklch(0.82_0.04_155)_8%,var(--background))_48%,color-mix(in_oklch,var(--overview-accent-1)_7%,var(--background))_100%)] p-3 sm:gap-4 sm:p-5 xl:border-t-0 xl:border-l'>
+        <div className='bg-card flex flex-col justify-between gap-3 border-t p-3 sm:gap-4 sm:p-5 xl:border-t-0 xl:border-l'>
           <div className='flex flex-col gap-2 sm:gap-3'>
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-xs font-medium'>

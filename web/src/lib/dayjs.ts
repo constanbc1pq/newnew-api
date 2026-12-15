@@ -18,7 +18,23 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
+import 'dayjs/locale/en'
+import 'dayjs/locale/zh-cn'
+import i18next from 'i18next'
+
+import { normalizeInterfaceLanguage } from '@/i18n/languages'
 
 dayjs.extend(relativeTime)
+
+function syncCalendarLanguage(): void {
+  dayjs.locale(
+    normalizeInterfaceLanguage(i18next.resolvedLanguage || i18next.language) ===
+      'zhCN'
+      ? 'zh-cn'
+      : 'en'
+  )
+}
+i18next.on('languageChanged', syncCalendarLanguage)
+syncCalendarLanguage()
 
 export default dayjs

@@ -16,6 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import i18next from 'i18next'
+
+import { toIntlLocale } from '@/i18n/languages'
 import dayjs from '@/lib/dayjs'
 
 import {
@@ -34,9 +37,10 @@ export function formatNumber(
   locales?: Intl.LocalesArgument
 ): string {
   if (value == null || Number.isNaN(value as number)) return '-'
-  return Intl.NumberFormat(locales, { maximumFractionDigits: 2 }).format(
-    value as number
-  )
+  return Intl.NumberFormat(
+    locales ?? toIntlLocale(i18next.resolvedLanguage || i18next.language),
+    { maximumFractionDigits: 2 }
+  ).format(value as number)
 }
 
 export function formatCompactNumber(
@@ -44,18 +48,24 @@ export function formatCompactNumber(
   locales?: Intl.LocalesArgument
 ): string {
   if (value == null || Number.isNaN(value as number)) return '-'
-  return Intl.NumberFormat(locales, {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value as number)
+  return Intl.NumberFormat(
+    locales ?? toIntlLocale(i18next.resolvedLanguage || i18next.language),
+    {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }
+  ).format(value as number)
 }
 
 export function formatPercent(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value as number)) return '-'
-  return Intl.NumberFormat(undefined, {
-    style: 'percent',
-    maximumFractionDigits: 2,
-  }).format((value as number) / 100)
+  return Intl.NumberFormat(
+    toIntlLocale(i18next.resolvedLanguage || i18next.language),
+    {
+      style: 'percent',
+      maximumFractionDigits: 2,
+    }
+  ).format((value as number) / 100)
 }
 
 export function formatCurrencyUSD(value: number | null | undefined): string {

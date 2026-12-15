@@ -154,3 +154,16 @@ describe.each(cases)('dashboard $granularity chart chronology', (scenario) => {
     }
   })
 })
+
+test('changing a chart palette preserves the underlying model aggregates', () => {
+  const data = unorderedUsage('2025-12-27T12:00:00', 86400)
+  const original = processChartData(data, 'day')
+  const branded = processChartData(data, 'day', undefined, undefined, [
+    '#2457F5',
+    '#525252',
+  ])
+  expect(branded.spec_model_line.data).toEqual(original.spec_model_line.data)
+  expect(branded.spec_model_line.color).toMatchObject({
+    range: ['#2457F5', '#525252'],
+  })
+})

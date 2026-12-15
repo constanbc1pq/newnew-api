@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { LucideIcon } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -54,21 +54,6 @@ interface StatCardProps {
   compactMobile?: boolean
 }
 
-const TONE_CLASSES: Record<StatCardTone, string> = {
-  'accent-1':
-    'from-overview-accent-1/80 via-overview-accent-1/45 to-overview-accent-1/5 dark:from-overview-accent-1/70 dark:via-overview-accent-1/30',
-  'accent-2':
-    'from-overview-accent-2/80 via-overview-accent-2/45 to-overview-accent-2/5 dark:from-overview-accent-2/70 dark:via-overview-accent-2/30',
-  'accent-3':
-    'from-overview-accent-3/80 via-overview-accent-3/45 to-overview-accent-3/5 dark:from-overview-accent-3/70 dark:via-overview-accent-3/30',
-}
-
-const LINE_TONE_CLASSES: Record<StatCardTone, string> = {
-  'accent-1': 'text-overview-accent-1',
-  'accent-2': 'text-overview-accent-2',
-  'accent-3': 'text-overview-accent-3',
-}
-
 const ICON_TONE_BY_STAT_TONE: Record<StatCardTone, IconBadgeTone> = {
   'accent-1': 'chart-1',
   'accent-2': 'chart-2',
@@ -81,128 +66,6 @@ const DETAIL_TONE_CLASSES: Record<StatCardDetailTone, string> = {
   success: 'text-success',
   warning: 'text-warning',
   destructive: 'text-destructive',
-}
-
-interface SparklineBucket {
-  position: number
-  height: number
-}
-
-function normalizeSparkline(values?: number[]): SparklineBucket[] {
-  if (!values?.length) return []
-
-  const sanitized = values.map((value) => Math.max(0, Number(value) || 0))
-  const max = Math.max(...sanitized)
-  if (max <= 0) {
-    return sanitized.map((_, position) => ({ position, height: 0 }))
-  }
-
-  return sanitized.map((value, position) => ({
-    position,
-    height: Math.max(8, (value / max) * 100),
-  }))
-}
-
-function buildLineSparkline(values?: number[]) {
-  if (!values?.length) return null
-
-  const sanitized = values.map((value) => Math.max(0, Number(value) || 0))
-  const width = 160
-  const height = 36
-  const padding = 3
-  const max = Math.max(...sanitized)
-  const min = Math.min(...sanitized)
-  const range = max - min
-
-  const points = sanitized.map((value, index) => {
-    const x =
-      sanitized.length === 1
-        ? width / 2
-        : (index / (sanitized.length - 1)) * width
-    let normalized = 0
-    if (range > 0) {
-      normalized = (value - min) / range
-    } else if (max > 0) {
-      normalized = 0.5
-    }
-    const y = height - padding - normalized * (height - padding * 2)
-
-    return { x, y }
-  })
-
-  const linePath = points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
-    .join(' ')
-  const firstPoint = points.at(0)
-  const lastPoint = points.at(-1)
-  if (!firstPoint || !lastPoint) return null
-  const areaPath = `${linePath} L ${lastPoint.x} ${height} L ${firstPoint.x} ${height} Z`
-
-  return {
-    areaPath,
-    linePath,
-  }
-}
-
-function LineSparkline(props: { values?: number[]; tone: StatCardTone }) {
-  const rawGradientId = useId()
-  const gradientId = `stat-card-line-${rawGradientId.replaceAll(':', '')}`
-  const paths = buildLineSparkline(props.values)
-
-  if (!paths) return <div className='h-8' aria-hidden='true' />
-
-  return (
-    <div
-      className={cn(
-        'relative h-8 overflow-hidden rounded-lg',
-        LINE_TONE_CLASSES[props.tone]
-      )}
-      aria-hidden='true'
-    >
-      <svg
-        viewBox='0 0 160 36'
-        preserveAspectRatio='none'
-        className='size-full'
-      >
-        <defs>
-          <linearGradient id={gradientId} x1='0' x2='0' y1='0' y2='1'>
-            <stop offset='0%' stopColor='currentColor' stopOpacity='0.24' />
-            <stop offset='100%' stopColor='currentColor' stopOpacity='0' />
-          </linearGradient>
-        </defs>
-        <path d={paths.areaPath} fill={`url(#${gradientId})`} />
-        <path
-          d={paths.linePath}
-          fill='none'
-          stroke='currentColor'
-          strokeLinecap='round'
-          strokeLinejoin='round'
-          strokeWidth='2.25'
-          vectorEffect='non-scaling-stroke'
-        />
-      </svg>
-    </div>
-  )
-}
-
-function BarSparkline(props: { values?: number[]; tone: StatCardTone }) {
-  const sparkline = normalizeSparkline(props.values)
-
-  return (
-    <div className='flex h-8 items-end gap-1' aria-hidden='true'>
-      {sparkline.map((bucket) => (
-        <span
-          key={bucket.position}
-          className={cn(
-            'flex-1 rounded-t-sm bg-linear-to-t',
-            bucket.height <= 0 && 'opacity-20',
-            TONE_CLASSES[props.tone]
-          )}
-          style={{ height: `${bucket.height}%` }}
-        />
-      ))}
-    </div>
-  )
 }
 
 function StatCardDetails(props: { details: StatCardDetail[] }) {
@@ -235,7 +98,6 @@ export function StatCard(props: StatCardProps) {
   const Icon = props.icon
   const tone = props.tone ?? 'accent-3'
   const iconTone = props.iconTone ?? ICON_TONE_BY_STAT_TONE[tone]
-  const sparklineVariant = props.sparklineVariant ?? 'bars'
   let valueContent: ReactNode
   if (props.loading) {
     valueContent = (
@@ -257,12 +119,12 @@ export function StatCard(props: StatCardProps) {
   } else if (props.error) {
     valueContent = (
       <div className='flex flex-col gap-1'>
-        <div className='text-muted-foreground mt-0.5 font-mono text-base font-bold tracking-tight break-all tabular-nums sm:text-2xl'>
+        <div className='text-muted-foreground mt-0.5 text-xl font-medium tracking-tight break-all tabular-nums sm:text-2xl'>
           --
         </div>
         <p
           className={cn(
-            'text-muted-foreground/60 line-clamp-1 text-[11px] sm:text-xs',
+            'text-muted-foreground line-clamp-1 text-[11px] sm:text-xs',
             props.compactMobile && 'hidden sm:block'
           )}
         >
@@ -273,12 +135,12 @@ export function StatCard(props: StatCardProps) {
   } else {
     valueContent = (
       <div className='flex flex-col gap-1'>
-        <div className='text-foreground font-mono text-base font-semibold tracking-tight break-all tabular-nums sm:text-2xl'>
+        <div className='text-foreground text-xl font-medium tracking-tight break-all tabular-nums sm:text-2xl'>
           {props.value}
         </div>
         <p
           className={cn(
-            'text-muted-foreground/60 line-clamp-1 text-[11px] leading-relaxed sm:text-xs',
+            'text-muted-foreground line-clamp-1 text-[11px] leading-relaxed sm:text-xs',
             props.compactMobile && 'hidden sm:block'
           )}
         >
@@ -288,19 +150,14 @@ export function StatCard(props: StatCardProps) {
     )
   }
 
-  let visualization: ReactNode
-  if (props.details?.length) {
-    visualization = <StatCardDetails details={props.details} />
-  } else if (sparklineVariant === 'line') {
-    visualization = <LineSparkline values={props.sparkline} tone={tone} />
-  } else {
-    visualization = <BarSparkline values={props.sparkline} tone={tone} />
-  }
+  const visualization = props.details?.length ? (
+    <StatCardDetails details={props.details} />
+  ) : null
 
   return (
     <div
       className={cn(
-        'group flex flex-col justify-between sm:min-h-32 sm:gap-3',
+        'group flex flex-col justify-between sm:min-h-24 sm:gap-3',
         props.compactMobile ? 'gap-1' : 'gap-1.5'
       )}
     >
@@ -325,7 +182,7 @@ export function StatCard(props: StatCardProps) {
 
       {valueContent}
 
-      <div className='hidden sm:block'>{visualization}</div>
+      {visualization && <div className='hidden sm:block'>{visualization}</div>}
     </div>
   )
 }

@@ -61,6 +61,9 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 		return types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest))
 	}
 	if priceData.FreeModel {
+		if _, ok := c.Get(service.RiverIdentityKey); ok {
+			return types.NewErrorWithStatusCode(errors.New("reseller model requires a price"), types.ErrorCodeModelPriceError, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
 		logger.LogInfo(c, common.LogText("model %s is free, skipping pre-consume", info.OriginModelName))
 		return nil
 	}
@@ -71,12 +74,21 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 // eligible attempts have ended. A settled BillingSession never refunds again.
 func RefundFailedRequestBilling(c *gin.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) *types.NewAPIError {
 	if apiErr == nil {
+		if _, ok := c.Get(service.RiverIdentityKey); ok && info.Billing != nil && info.Billing.NeedsRefund() {
+			c.Set(service.RiverReviewKey, true)
+			info.Billing.Refund(c)
+		}
 		return nil
 	}
 	apiErr = service.NormalizeViolationFeeError(apiErr)
 	if info.Billing != nil {
+		if _, ok := c.Get(service.RiverIdentityKey); ok && (apiErr.GetErrorCode() == types.ErrorCodeDoRequestFailed || apiErr.GetErrorCode() == types.ErrorCodeBadResponse || apiErr.StatusCode == http.StatusGatewayTimeout) {
+			c.Set(service.RiverReviewKey, true)
+		}
 		info.Billing.Refund(c)
 	}
-	service.ChargeViolationFeeIfNeeded(c, info, apiErr)
+	if _, ok := c.Get(service.RiverIdentityKey); !ok {
+		service.ChargeViolationFeeIfNeeded(c, info, apiErr)
+	}
 	return apiErr
 }
