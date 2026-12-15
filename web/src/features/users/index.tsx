@@ -43,6 +43,7 @@ function UsersContent() {
       </SectionPageLayout>
 
       <UsersMutateDrawer
+        key={open ?? 'closed'}
         open={open === 'create' || open === 'update'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         currentRow={open === 'update' ? currentRow || undefined : undefined}

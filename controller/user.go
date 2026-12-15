@@ -360,10 +360,7 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
-
-	common.ApiSuccess(c, pageInfo)
+	writeUserPage(c, pageInfo, users, total)
 	return
 }
 
@@ -384,15 +381,17 @@ func SearchUsers(c *gin.Context) {
 	}
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
+	if role == nil && c.Query("role") != "" {
+		searchRiverUsers(c, pageInfo, c.Query("role"), keyword, group, status, sortOptions)
+		return
+	}
 	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
-	common.ApiSuccess(c, pageInfo)
+	writeUserPage(c, pageInfo, users, total)
 	return
 }
 
@@ -961,6 +960,11 @@ func DeleteUser(c *gin.Context) {
 	if authorization == nil {
 		return
 	}
+	release := lockRiverUser(c, id, true)
+	if release == nil {
+		return
+	}
+	defer release()
 	revokedAccessTokens, err := model.HardDeleteUserById(id)
 	if err != nil {
 		common.ApiError(c, err)
@@ -995,6 +999,11 @@ func DeleteSelf(c *gin.Context) {
 	}
 	identity, _ := middleware.GetStepUpIdentity(c)
 	var err error
+	release := lockRiverUser(c, c.GetInt("id"), true)
+	if release == nil {
+		return
+	}
+	defer release()
 	if revokedAccessTokens, err = model.DeleteUserForSession(identity); err != nil {
 		if errors.Is(err, model.ErrCannotDeleteRootUser) {
 			common.ApiErrorT(c, "Cannot delete super administrator account")
@@ -1075,6 +1084,7 @@ func CreateUser(c *gin.Context) {
 	auditParams["username"] = cleanUser.Username
 	recordManageAuditFor(c, cleanUser.Id, "user.create", auditParams)
 	c.JSON(http.StatusOK, gin.H{
+		"data":    gin.H{"id": cleanUser.Id},
 		"success": true,
 		"message": "",
 	})
@@ -1116,6 +1126,13 @@ func ManageUser(c *gin.Context) {
 	if req.Action == "add_quota" {
 		manageUserQuota(c, req)
 		return
+	}
+	if req.Action == "promote" || req.Action == "delete" || req.Action == "disable" {
+		release := lockRiverUser(c, req.Id, req.Action != "disable")
+		if release == nil {
+			return
+		}
+		defer release()
 	}
 	user := model.User{
 		Id: req.Id,

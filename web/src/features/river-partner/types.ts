@@ -149,8 +149,35 @@ export type Summary = {
   Count: number
   Available: number
 }
+export type PolicyTemplate = Pick<
+  Agency,
+  | 'Plan'
+  | 'Group'
+  | 'ProcurementInstructions'
+  | 'AllowBrand'
+  | 'AllowPayments'
+  | 'Threshold'
+  | 'CustomerLimit'
+  | 'Rates'
+> &
+  Limits & {
+    Rate: number
+    TemplateID: string
+    Revision: number
+  }
+export type Catalog = {
+  routes: { Group: string; Models: string[] }[]
+  stripe: boolean
+  tiered: string[]
+}
+export type Candidate = {
+  id: number
+  name: string
+  username: string
+  email: string
+}
 export type View = {
-  plans?: { Name: string; Rate: number; Rates: Record<string, number> | null }[]
+  plans?: PolicyTemplate[]
   actor: Actor
   agency?: Agency
   agencies?: Summary[] | null

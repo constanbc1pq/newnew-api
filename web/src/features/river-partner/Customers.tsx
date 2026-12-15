@@ -1,10 +1,12 @@
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from '@tanstack/react-router'
+
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatTimestamp } from '@/lib/format'
+
 import { Grid } from './Grid'
 import { balances, money, limitDefaults } from './lib/balances'
 import type { PanelProps, Factory } from './types'
@@ -22,13 +24,22 @@ export function Customers(props: PanelProps) {
     owner || actor.Role === 'sales' || actor.Permissions?.includes('create')
   const canIssue =
     owner || actor.Role === 'support' || actor.Permissions?.includes('keys')
+  function customerStatus(c: Factory) {
+    if (c.TransferPending) {
+      return t('Transfer pending')
+    }
+    if (c.Transferred) {
+      return t('Transferred')
+    }
+    return c.Enabled ? t('Enabled') : t('Disabled')
+  }
   const factories = Object.values(a.Customers)
     .filter((c) => !props.customer || props.customer === c.ID)
     .filter((c) => !state || state === String(c.Enabled))
   const actions = (c: Factory) => {
     const Customer = c.ID
     if (c.Transferred) return null
-    if (admin)
+    if (admin) {
       return (
         !c.UserID && (
           <Button
@@ -44,6 +55,7 @@ export function Customers(props: PanelProps) {
           </Button>
         )
       )
+    }
     return (
       <>
         {owner && !props.customer && (
@@ -227,7 +239,7 @@ export function Customers(props: PanelProps) {
         )}
       </div>
       <Grid
-        title='Factory customers'
+        title='End customers'
         exportable
         columns={[
           'Customer',
@@ -260,17 +272,11 @@ export function Customers(props: PanelProps) {
                 .filter((u) => u.Customer === c.ID)
                 .reduce((n, u) => n + u.Retail, 0)
             ),
-            c.Rate / 10000 + '×',
+            `${c.Rate / 10000}×`,
             Object.values(a.Keys).filter(
               (k) => k.Customer === c.ID && k.Enabled
             ).length,
-            c.TransferPending
-              ? t('Transfer pending')
-              : c.Transferred
-                ? t('Transferred')
-                : c.Enabled
-                  ? t('Enabled')
-                  : t('Disabled'),
+            customerStatus(c),
             c.ID,
           ],
           actions: actions(c),
@@ -342,7 +348,7 @@ export function Keys(props: PanelProps) {
               cells: [
                 a.Customers[k.Customer]?.Name,
                 k.Name,
-                '••••' + k.Mask,
+                `••••${k.Mask}`,
                 money(k.Spent),
                 money(k.Limit),
                 formatTimestamp(k.Expires),

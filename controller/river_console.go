@@ -22,6 +22,9 @@ type riverPayload struct {
 	Action         json.RawMessage
 }
 type riverAction struct {
+	Group, Search            string
+	Models                   []string
+	Offset                   int
 	Names                    []string
 	Reference                string
 	Op, ID, Customer, Method string
@@ -50,7 +53,7 @@ func RiverConsole(c *gin.Context) {
 	var request riverPayload
 	var x riverAction
 	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 48<<10))
-	if err != nil || common.Unmarshal(raw, &request) != nil || common.Unmarshal(request.Action, &x) != nil || x.Op == "" || x.Op == "prepare" || x.Op == "platformPayment" || request.Agency < 0 || request.Before < 0 {
+	if err != nil || common.Unmarshal(raw, &request) != nil || common.Unmarshal(request.Action, &x) != nil || x.Op == "" || x.Op == "prepare" || x.Op == "userDirectory" || x.Op == "accountLinked" || x.Op == "eligibleUsers" || x.Op == "platformPayment" || request.Agency < 0 || request.Before < 0 {
 		common.ApiErrorT(c, "Invalid input")
 		return
 	}
@@ -59,6 +62,32 @@ func RiverConsole(c *gin.Context) {
 		return
 	}
 	cmd := service.RiverCommand{UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
+	switch x.Op {
+	case "catalog", "candidates", "saveTemplate", "archiveTemplate", "agency", "policy":
+		if !cmd.Admin {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		if x.Op == "candidates" {
+			riverCandidates(c, cmd, x)
+			return
+		}
+		if x.Op == "catalog" {
+			riverCatalog(c)
+			return
+		}
+		if x.Op != "archiveTemplate" {
+			routes, err := riverRoutes()
+			if err != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
+			}
+			if !validRiverSelection(routes, x) {
+				common.ApiErrorT(c, "Select available models in the channel group")
+				return
+			}
+		}
+	}
 	invitation, _ := c.Cookie(riverInviteCookie)
 	if x.Op == "accept" {
 		if x.Reference == "" || x.Reference != riverInviteFingerprint(invitation) {
@@ -79,6 +108,27 @@ func RiverConsole(c *gin.Context) {
 			return
 		}
 	}
+	if x.Op == "accept" || x.Op == "agency" || x.Op == "migrate" || x.Op == "approveBinding" {
+		uid := x.UserID
+		if x.Op == "accept" {
+			uid = session.UserID
+		} else if !cmd.Admin {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		release := lockRiverUser(c, uid, false)
+		if release == nil {
+			return
+		}
+		defer release()
+		if x.Op == "accept" {
+			target, err := model.GetUserById(uid, false)
+			if err != nil || target.Role != common.RoleCommonUser || target.Status != common.UserStatusEnabled || target.Group == model.RiverFactoryGroup || !model.RiverDirectAccount(uid) {
+				common.ApiErrorT(c, "Access denied")
+				return
+			}
+		}
+	}
 	if x.Op == "agency" || x.Op == "migrate" || x.Op == "approveBinding" {
 		if !cmd.Admin || x.UserID <= 0 {
 			common.ApiErrorT(c, "Access denied")
@@ -87,6 +137,10 @@ func RiverConsole(c *gin.Context) {
 		target, err := model.GetUserById(x.UserID, false)
 		if err != nil || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || target.Group == model.RiverFactoryGroup {
 			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		if x.Op == "agency" && !model.RiverDirectAccount(x.UserID) {
+			common.ApiErrorT(c, "This account is unavailable")
 			return
 		}
 		if x.Op == "approveBinding" {

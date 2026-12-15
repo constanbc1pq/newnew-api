@@ -237,6 +237,9 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
 
+	if b, ok := relayInfo.Billing.(*riverBilling); ok {
+		b.usage(usage.InputTokens, usage.OutputTokens, 0, usage.InputTokenDetails.CachedTokens, usage.InputTokenDetails.CacheCreationTokensTotal(), isFixedPriceSettlement(relayInfo, tieredResult), true)
+	}
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))
 	}
@@ -378,6 +381,9 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
 
+	if b, ok := relayInfo.Billing.(*riverBilling); ok {
+		b.usage(usage.PromptTokens, usage.CompletionTokens, 0, usage.PromptTokensDetails.CachedTokens, usage.PromptTokensDetails.CacheCreationTokensTotal(), isFixedPriceSettlement(relayInfo, tieredResult), usageSemanticFromUsage(relayInfo, usage) != "anthropic" && !isLegacyClaudeDerivedOpenAIUsage(relayInfo, usage))
+	}
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))
 	}

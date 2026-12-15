@@ -1,44 +1,19 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+
 import { StaticDataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatNumber } from '@/lib/format'
 
+import { download, spreadsheet } from './lib/workbook'
+
 type Row = { id: string; cells: (string | number)[]; actions?: ReactNode }
-export function exportRows(rows: (string | number)[][], excel: boolean) {
-  const cell = (v: string | number) => {
-    let value = String(v)
-    if (typeof v === 'string' && /^[\s]*[+\-=@]/.test(value))
-      value = "'" + value
-    if (excel)
-      return (
-        '<Cell><Data ss:Type="String">' +
-        value
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;') +
-        '</Data></Cell>'
-      )
-    return '"' + value.replaceAll('"', '""') + '"'
-  }
-  const csv = rows.map((row) => row.map(cell).join(excel ? '' : ','))
-  const content = excel
-    ? '<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="RIVER"><Table><Row>' +
-      csv.join('</Row><Row>') +
-      '</Row></Table></Worksheet></Workbook>'
-    : '\uFEFF' + csv.join('\r\n')
-  const url = URL.createObjectURL(
-    new Blob([content], {
-      type: excel ? 'application/vnd.ms-excel' : 'text/csv;charset=utf-8',
-    })
-  )
-  const a = document.createElement('a')
-  a.href = url
-  a.download = excel ? 'river.xml' : 'river.csv'
-  a.click()
-  URL.revokeObjectURL(url)
+function exportRows(rows: (string | number)[][], excel: boolean) {
+  const sheet = spreadsheet(excel, rows[0])
+  sheet.append(rows.slice(1))
+  download(sheet.file(), excel ? 'river.xlsx' : 'river.csv')
 }
 export function Grid(props: {
   columns: string[]
@@ -51,11 +26,11 @@ export function Grid(props: {
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState({ column: -1, direction: 1 })
   const visible = props.rows.filter((row) =>
-    (row.id + ' ' + row.cells.join(' '))
+    `${row.id} ${row.cells.join(' ')}`
       .toLowerCase()
       .includes(search.trim().toLowerCase())
   )
-  if (sort.column >= 0)
+  if (sort.column >= 0) {
     visible.sort(
       (a, b) =>
         sort.direction *
@@ -65,6 +40,7 @@ export function Grid(props: {
           { numeric: true }
         )
     )
+  }
   const last = Math.max(0, Math.ceil(visible.length / 15) - 1)
   const start = Math.min(page, last) * 15
   const columns = props.columns.map((label, i) => ({
@@ -90,7 +66,7 @@ export function Grid(props: {
       </span>
     ),
   }))
-  if (props.rows.some((r) => r.actions))
+  if (props.rows.some((r) => r.actions)) {
     columns.push({
       id: 'actions',
       header: <span>{t('Actions')}</span>,
@@ -100,6 +76,7 @@ export function Grid(props: {
         </div>
       ),
     })
+  }
   const download = (excel: boolean) =>
     exportRows(
       [props.columns.map((label) => t(label)), ...visible.map((r) => r.cells)],
@@ -114,7 +91,7 @@ export function Grid(props: {
         <Input
           className='w-44 print:hidden'
           type='search'
-          aria-label={t('Search') + ' ' + t(props.title)}
+          aria-label={`${t('Search')} ${t(props.title)}`}
           placeholder={t('Search')}
           value={search}
           onChange={(e) => {

@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -30,7 +31,6 @@ import {
   CreditCard,
 } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -48,6 +48,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import type { AdminUserManageAction } from '@/features/auth/secure-verification'
+import { useRiverIdentity } from '@/features/river-partner/api'
 import { UserSubscriptionsDialog } from '@/features/subscriptions/components/dialogs/user-subscriptions-dialog'
 import { handleServerError } from '@/lib/handle-server-error'
 import { AuthOperationError } from '@/lib/secure-verification'
@@ -62,7 +63,6 @@ import {
 import { getUserActionMessage } from '../lib'
 import type { User } from '../types'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
-import { useRiverIdentity } from '@/features/river-partner/api'
 import { useUsers } from './users-provider'
 
 const MANAGE_ACTION_TITLES: Record<AdminUserManageAction, string> = {
@@ -191,6 +191,8 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const isDisabled = user.status === USER_STATUS.DISABLED
   const isAdmin = user.role >= USER_ROLE.ADMIN
   const isRoot = user.role === USER_ROLE.ROOT
+  const protectedAccount = Boolean(user.river) || user.group === 'river_factory'
+  const agency = user.river?.Agency
 
   if (isUserDeleted(user)) {
     return null
@@ -221,7 +223,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         {river.data?.Role === 'platform' &&
           !isAdmin &&
           !isDisabled &&
-          user.group !== 'river_factory' && (
+          !protectedAccount && (
             <DropdownMenuItem
               onClick={() =>
                 void navigate({
@@ -231,9 +233,46 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
                 })
               }
             >
-              {t('Manage reseller access')}
+              {t('Enable reseller')}
             </DropdownMenuItem>
           )}
+        {agency && river.data?.Role === 'platform' && (
+          <>
+            <DropdownMenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/dashboard/resellers/$page',
+                  params: { page: 'pricing' },
+                  search: { agency },
+                })
+              }
+            >
+              {t('Manage reseller access')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/dashboard/resellers/$page',
+                  params: { page: 'orders' },
+                  search: { agency },
+                })
+              }
+            >
+              {t('Purchase orders')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/dashboard/resellers/$page',
+                  params: { page: 'usage' },
+                  search: { agency },
+                })
+              }
+            >
+              {t('Customer usage')}
+            </DropdownMenuItem>
+          </>
+        )}
         {isDisabled ? (
           <DropdownMenuItem onClick={() => handleManage('enable')}>
             {t('Enable')}
@@ -246,7 +285,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             onClick={() => handleManage('disable')}
             disabled={isRoot}
           >
-            {t('Disable')}
+            {user.river ? t('Disable login') : t('Disable')}
             <DropdownMenuShortcut>
               <PowerOff size={16} />
             </DropdownMenuShortcut>
@@ -262,7 +301,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           </DropdownMenuItem>
         )}
 
-        {!isAdmin && (
+        {!isAdmin && !protectedAccount && (
           <DropdownMenuItem onClick={() => handleManage('promote')}>
             {t('Promote')}
             <DropdownMenuShortcut>
@@ -328,7 +367,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <DropdownMenuItem
           onClick={handleDelete}
           className='text-destructive focus:text-destructive'
-          disabled={isRoot}
+          disabled={isRoot || protectedAccount}
         >
           {t('Delete')}
           <DropdownMenuShortcut>

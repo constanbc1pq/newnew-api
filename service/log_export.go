@@ -23,23 +23,31 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0`
 
-// logExportLocks holds the running exports when Redis is disabled.
-var logExportLocks sync.Map
+// userOperationLocks holds active operations when Redis is disabled.
+var userOperationLocks sync.Map
 
 // AcquireLogExportLock reserves the one log export a user may run at a time.
 // With Redis the reservation spans all nodes and lapses within a minute if
 // this node dies. ok is false while another export of the user is running;
 // otherwise release must be called when the export ends.
 func AcquireLogExportLock(userId int) (release func(), ok bool, err error) {
+	return acquireUserLock(fmt.Sprintf("log_export:%d", userId))
+}
+
+func AcquireRiverUserLock(userID int) (release func(), ok bool, err error) {
+	return acquireUserLock(fmt.Sprintf("river_user:%d", userID))
+}
+
+func acquireUserLock(key string) (release func(), ok bool, err error) {
 	if !common.RedisEnabled {
-		if _, running := logExportLocks.LoadOrStore(userId, struct{}{}); running {
+		if _, running := userOperationLocks.LoadOrStore(key, struct{}{}); running {
 			return nil, false, nil
 		}
-		return func() { logExportLocks.Delete(userId) }, true, nil
+		return func() { userOperationLocks.Delete(key) }, true, nil
 	}
 
 	ctx := context.Background()
-	key := fmt.Sprintf("log_export:%d", userId)
+
 	owner := common.GetRandomString(16)
 	acquired, err := common.RDB.SetNX(ctx, key, owner, logExportLockTTL).Result()
 	if err != nil || !acquired {

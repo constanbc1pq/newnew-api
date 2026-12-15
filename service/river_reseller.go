@@ -36,7 +36,16 @@ type RiverIdentity struct {
 	Key, Customer, Group, Version string
 	Models                        []string
 }
+type requestMetrics struct {
+	StartedUS                  int64
+	DurationMS                 int64
+	FirstMS                    *int64
+	Endpoint, Effort, IP, Mode string
+	Stream                     bool
+	CacheRead, CacheWrite      *int
+}
 type riverOperation struct {
+	Metrics                            *requestMetrics `json:",omitempty"`
 	UserID, TokenID                    int
 	InputTokens, OutputTokens, Images  int
 	Op, Token, ID, Key, Model, Version string
@@ -162,6 +171,8 @@ func StartRiverOutbox() {
 }
 
 type riverBilling struct {
+	info     *relaycommon.RelayInfo
+	metrics  requestMetrics
 	mu       sync.Mutex
 	op       riverOperation
 	reserved int
@@ -173,9 +184,20 @@ func newRiverBilling(info *relaycommon.RelayInfo, identity RiverIdentity, estima
 	if info == nil || info.RequestId == "" || info.PriceData.FreeModel || common.QuotaPerUnit <= 0 || riverOutbox() == "" {
 		return nil, errRiverDenied
 	}
-	b := &riverBilling{op: riverOperation{Agency: identity.Agency, ID: info.RequestId, Key: identity.Key, Model: info.OriginModelName, Version: identity.Version}, perUnit: decimal.NewFromFloat(common.QuotaPerUnit)}
+	b := &riverBilling{info: info, op: riverOperation{Agency: identity.Agency, ID: info.RequestId, Key: identity.Key, Model: info.OriginModelName, Version: identity.Version}, perUnit: decimal.NewFromFloat(common.QuotaPerUnit)}
 	if err := os.MkdirAll(riverOutbox(), 0700); err != nil {
 		return nil, errRiverDenied
+	}
+	path, _, _ := strings.Cut(info.RequestURLPath, "?")
+	if len(path) <= 256 && strings.HasPrefix(path, "/") {
+		b.metrics.Endpoint = path
+	}
+	if !info.StartTime.IsZero() {
+		b.metrics.StartedUS = info.StartTime.UnixMicro()
+	}
+	b.metrics.Mode = "metered"
+	if info.PriceData.UsePrice {
+		b.metrics.Mode = "fixed"
 	}
 	if err := b.Reserve(max(1, estimate)); err != nil {
 		return nil, err
@@ -226,6 +248,21 @@ func (b *riverBilling) finish(action string, actual int) error {
 	b.done = true
 	op := b.op
 	op.Op = action
+	if info := b.info; info != nil {
+		m := b.metrics
+		if len(info.ReasoningEffort) <= 48 {
+			m.Effort = info.ReasoningEffort
+		}
+		m.Stream = info.IsStream
+		if !info.StartTime.IsZero() {
+			m.DurationMS = max(0, time.Since(info.StartTime).Milliseconds())
+			if info.HasSendResponse() && info.IsStream {
+				first := info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
+				m.FirstMS = &first
+			}
+		}
+		op.Metrics = &m
+	}
 	amount, err := b.amount(actual)
 	if err != nil || amount > 1_000_000_000_000_000 {
 		op.Op = "review"
@@ -238,12 +275,26 @@ func (b *riverBilling) finish(action string, actual int) error {
 	}
 	return deliverRiver(path, op)
 }
-func (b *riverBilling) usage(input, output, images int) {
+func (b *riverBilling) usage(input, output, images, read, write int, fixed, inclusive bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// The report shows cache reads and writes separately. Only subtract
+	// from inclusive upstream counts. Never change the billing summary.
+	if inclusive && read >= 0 && write >= 0 && input >= read && input-read >= write {
+		input -= read + write
+	}
 	b.op.InputTokens = max(input, 0)
 	b.op.OutputTokens = max(output, 0)
 	b.op.Images = max(images, 0)
+	if read >= 0 {
+		b.metrics.CacheRead = &read
+	}
+	if write >= 0 {
+		b.metrics.CacheWrite = &write
+	}
+	if fixed {
+		b.metrics.Mode = "fixed"
+	}
 }
 func (b *riverBilling) Settle(actual int) error {
 	if actual <= 0 {

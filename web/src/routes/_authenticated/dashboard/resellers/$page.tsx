@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
+
 import { RiverWorkspace } from '@/features/river-partner'
 
 export const Route = createFileRoute(
@@ -17,6 +18,7 @@ function Workspace() {
   const { user, agency } = Route.useSearch()
   return (
     <RiverWorkspace
+      key={`${page}-${agency ?? 0}`}
       platform={true}
       section={page}
       user={user}

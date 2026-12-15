@@ -28,6 +28,7 @@ import {
   DataTablePage,
   useDataTable,
 } from '@/components/data-table'
+import { useRiverIdentity } from '@/features/river-partner/api'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import {
@@ -64,6 +65,7 @@ function isDisabledUserRow(user: User) {
 
 export function UsersTable() {
   const { t } = useTranslation()
+  const river = useRiverIdentity()
   const columns = useUsersColumns()
   const { refreshTrigger } = useUsers()
   const isMobile = useMediaQuery('(max-width: 640px)')
@@ -133,6 +135,7 @@ export function UsersTable() {
   const { data, isLoading, isFetching } = useQuery({
     queryKey: [
       'users',
+      river.data?.UserID,
       pagination.pageIndex + 1,
       pagination.pageSize,
       globalFilter,
@@ -177,7 +180,7 @@ export function UsersTable() {
         total: result.data?.total || 0,
       }
     },
-    placeholderData: (previousData) => previousData,
+    refetchOnMount: true,
   })
 
   const users = data?.items || []
@@ -239,7 +242,7 @@ export function UsersTable() {
           {
             columnId: 'role',
             title: t('Role'),
-            options: getUserRoleOptions(t),
+            options: getUserRoleOptions(t, river.data?.Role === 'platform'),
             singleSelect: true,
           },
           {

@@ -1,10 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+
 import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
+
 import type { Actor, View } from './types'
 
-export async function sendRiver<T>(payload: string, proof?: string) {
+export async function sendRiver<T>(
+  payload: string,
+  proof?: string,
+  signal?: AbortSignal
+) {
   const { data } = await api.post<{
     success: boolean
     data: T
@@ -15,6 +21,7 @@ export async function sendRiver<T>(payload: string, proof?: string) {
       'Content-Type': 'application/json',
       'X-Security-Proof': proof,
     },
+    signal,
     singleUseAuthorization: Boolean(proof),
   })
   return requireServerSuccess(data).data

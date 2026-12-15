@@ -57,6 +57,9 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 		}
+		if relayInfo.UserSetting.RecordIpLog && c.Request != nil {
+			session.metrics.IP = c.ClientIP()
+		}
 		relayInfo.Billing = session
 		return nil
 	}

@@ -1,14 +1,16 @@
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/button'
+
 import { CopyButton } from '@/components/copy-button'
+import { Button } from '@/components/ui/button'
+
 import { Grid } from './Grid'
-import type { PanelProps } from './types'
 import { limitDefaults, money, balances } from './lib/balances'
+import type { PanelProps } from './types'
 
 export function Settings(props: PanelProps) {
   const { t } = useTranslation()
   const { a, data, edit, section } = props
-  if (section === 'staff')
+  if (section === 'staff') {
     return (
       <>
         <div className='flex flex-wrap gap-2'>
@@ -92,7 +94,8 @@ export function Settings(props: PanelProps) {
         />
       </>
     )
-  if (section === 'payments')
+  }
+  if (section === 'payments') {
     return (
       <div className='space-y-4'>
         <p className='whitespace-pre-wrap'>{a.Offline}</p>
@@ -112,7 +115,7 @@ export function Settings(props: PanelProps) {
           <>
             <p>{t('Webhook URL')}</p>
             {['live', 'test'].map((mode) => {
-              const url = data.site + '/api/river/stripe/' + a.ID + '/' + mode
+              const url = `${data.site}/api/river/stripe/${a.ID}/${mode}`
               return (
                 <div key={mode} className='flex items-center gap-2'>
                   <code className='break-all'>{url}</code>
@@ -138,6 +141,7 @@ export function Settings(props: PanelProps) {
         )}
       </div>
     )
+  }
   if (section === 'branding') {
     const b = a.Brand
     return (
@@ -191,7 +195,7 @@ export function Settings(props: PanelProps) {
       </div>
     )
   }
-  if (!a.V2)
+  if (!a.V2) {
     return (
       <>
         <p role='alert'>
@@ -202,7 +206,7 @@ export function Settings(props: PanelProps) {
         <Grid
           title='Migration inventory'
           columns={[
-            'Factory customers',
+            'End customers',
             'API Keys',
             'Orders',
             'Available procurement',
@@ -257,6 +261,7 @@ export function Settings(props: PanelProps) {
         </Button>
       </>
     )
+  }
   return (
     <div className='space-y-4'>
       <p>
@@ -267,45 +272,49 @@ export function Settings(props: PanelProps) {
         {t('Available procurement')} {money(a.Available)} · {t('Allocated')}{' '}
         {money(balances(a).allocated)}
       </p>
-      <div className='flex flex-wrap gap-2'>
-        <Button
-          onClick={() =>
-            edit({
-              title: 'Wholesale pricing',
-              action: { Op: 'policy' },
-              defaults: {
-                ...limitDefaults(a),
-                ProcurementInstructions: a.ProcurementInstructions,
-                Group: a.Group,
-                Rate: String(a.Wholesale / 10000),
-                Contact: a.Contact,
-                Plan: a.Plan,
-                Threshold: String(a.Threshold / 1e6),
-                CustomerLimit: String(a.CustomerLimit),
-                AllowBrand: a.AllowBrand ? 'yes' : 'no',
-                AllowPayments: a.AllowPayments ? 'yes' : 'no',
-                Rates: Object.entries(a.Rates ?? {})
-                  .map(([key, value]) => key + '=' + value / 10000)
-                  .join(', '),
-              },
-            })
-          }
-        >
-          {t('Wholesale pricing')}
-        </Button>
-        <Button
-          variant='outline'
-          onClick={() =>
-            edit({
-              title: 'Reseller status',
-              action: { Op: 'agencyStatus' },
-              defaults: { State: a.State },
-            })
-          }
-        >
-          {t('Reseller status')} · {t(a.State)}
-        </Button>
-      </div>
+      {a.State === 'terminated' ? (
+        <p>{t('terminated')}</p>
+      ) : (
+        <div className='flex flex-wrap gap-2'>
+          <Button
+            onClick={() =>
+              edit({
+                title: 'Wholesale pricing',
+                action: { Op: 'policy' },
+                defaults: {
+                  ...limitDefaults(a),
+                  ProcurementInstructions: a.ProcurementInstructions,
+                  Group: a.Group,
+                  Rate: String(a.Wholesale / 10000),
+                  Contact: a.Contact,
+                  Plan: a.Plan,
+                  Threshold: String(a.Threshold / 1e6),
+                  CustomerLimit: String(a.CustomerLimit),
+                  AllowBrand: a.AllowBrand ? 'yes' : 'no',
+                  AllowPayments: a.AllowPayments ? 'yes' : 'no',
+                  Rates: Object.entries(a.Rates ?? {})
+                    .map(([key, value]) => `${key}=${value / 10000}`)
+                    .join(', '),
+                },
+              })
+            }
+          >
+            {t('Wholesale pricing')}
+          </Button>
+          <Button
+            variant='outline'
+            onClick={() =>
+              edit({
+                title: 'Reseller status',
+                action: { Op: 'agencyStatus' },
+                defaults: { State: a.State },
+              })
+            }
+          >
+            {t('Reseller status')} · {t(a.State)}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

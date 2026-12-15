@@ -473,9 +473,9 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			}
 		}
 		if originUsage == nil || images > 0 && summary.PromptTokens == 1 && summary.CompletionTokens == 0 {
-			b.usage(0, 0, images)
+			b.usage(0, 0, images, -1, -1, summary.FixedPriceBilling, false)
 		} else {
-			b.usage(summary.PromptTokens, summary.CompletionTokens, images)
+			b.usage(summary.PromptTokens, summary.CompletionTokens, images, summary.CacheTokens, cacheWriteTokensTotal(summary), summary.FixedPriceBilling, !summary.IsClaudeUsageSemantic && !isLegacyClaudeDerivedOpenAIUsage(relayInfo, originUsage))
 		}
 	}
 	if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {

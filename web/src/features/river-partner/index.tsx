@@ -1,24 +1,47 @@
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { Link, Navigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from '@tanstack/react-router'
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
-import { SectionPageLayout } from '@/components/layout'
-import { LoadingState } from '@/components/loading-state'
+
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { SectionPageLayout } from '@/components/layout'
+import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useRiverIdentity, useRiverView, sendRiver } from './api'
-import { canOpen, platformSections, partnerSections } from './navigation'
+import { api } from '@/lib/api'
+
 import { ActionDialog } from './ActionDialog'
-import { Grid } from './Grid'
+import { useRiverIdentity, useRiverView, sendRiver } from './api'
 import { Customers, Keys } from './Customers'
-import { Orders, Transactions } from './Orders'
-import { Settings } from './Settings'
-import { Reports } from './Reports'
+import { Grid } from './Grid'
 import { money } from './lib/balances'
+import { canOpen, platformSections, partnerSections } from './navigation'
+import { Orders, Transactions } from './Orders'
+import { Plans } from './Plans'
+import { Reports } from './Reports'
+import { Settings } from './Settings'
 import type { Edit, View, PanelProps } from './types'
+import { UsageReport } from './UsageReport'
+
+function UsageLink(props: { agency?: number }) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      size='sm'
+      variant='outline'
+      render={
+        <Link
+          to='/dashboard/resellers/$page'
+          params={{ page: 'usage' }}
+          search={{ agency: props.agency || undefined }}
+        />
+      }
+    >
+      {t('Customer usage')}
+    </Button>
+  )
+}
 
 function BusinessPanel(props: PanelProps) {
   const { t } = useTranslation()
@@ -43,8 +66,9 @@ function BusinessPanel(props: PanelProps) {
       ),
   })
   if (!a.V2) return admin ? <Settings {...props} /> : <ErrorState />
-  if (customer && !a.Customers[customer])
+  if (customer && !a.Customers[customer]) {
     return <ErrorState title={t('Access denied')} />
+  }
   const history = before ? more.data : data
   const factory = data.actor.Role === 'customer'
   return (
@@ -84,8 +108,16 @@ function BusinessPanel(props: PanelProps) {
         (customer && tab === 'orders')) && <Orders {...props} />}
       {(['staff', 'branding', 'payments', 'list'].includes(section) ||
         (admin && section === 'pricing')) && <Settings {...props} />}
-      {(['usage', 'reconciliation', 'transfers'].includes(section) ||
-        (customer && ['usage', 'audit'].includes(tab)) ||
+      {(section === 'usage' || (customer && tab === 'usage')) && (
+        <UsageReport
+          key={JSON.stringify([a.ID, customer, data.actor])}
+          agency={a}
+          actor={data.actor}
+          customer={customer}
+        />
+      )}
+      {(['reconciliation', 'transfers'].includes(section) ||
+        (customer && tab === 'audit') ||
         (section === 'orders' && !factory)) && (
         <>
           {before && more.isLoading && <LoadingState />}
@@ -145,8 +177,9 @@ export function RiverWorkspace(props: Props) {
   const code = identity.data?.Invitation
   const data = query.data
   if (query.isLoading || identity.isLoading) return <LoadingState />
-  if (query.isError || !data)
+  if (query.isError || !data) {
     return <ErrorState onRetry={() => void query.refetch()} />
+  }
   const admin = data.actor.Role === 'platform'
   const factory = data.actor.Role === 'customer'
   const direct = data.actor.Role === 'direct'
@@ -154,22 +187,29 @@ export function RiverWorkspace(props: Props) {
   const invite = direct && code && /^[a-f0-9]{64}$/.test(code)
   if (!invite && direct) return <Navigate to='/dashboard' />
   if (!invite && !props.factory && factory) return <Navigate to='/wallet' />
-  if (!invite && admin && !props.platform)
+  if (!invite && admin && !props.platform) {
     return (
-      <Navigate to='/dashboard/resellers/$page' params={{ page: 'overview' }} />
+      <Navigate
+        to='/dashboard/resellers/$page'
+        params={{ page: props.section === 'usage' ? 'usage' : 'overview' }}
+        search={{ agency: props.initialAgency }}
+        replace
+      />
     )
+  }
   if (
     !invite &&
     !(props.factory && factory) &&
     !canOpen(data.actor, props.section, Boolean(props.platform))
-  )
+  ) {
     return <ErrorState title={t('Access denied')} />
+  }
   const sections: Record<string, string> = admin
     ? platformSections
     : partnerSections
   let title = sections[props.section] || 'Overview'
   if (invite) title = 'Accept invitation'
-  if (factory)
+  if (factory) {
     title = (
       {
         overview: 'Overview',
@@ -178,26 +218,28 @@ export function RiverWorkspace(props: Props) {
         keys: 'API Keys',
       } as Record<string, string>
     )[props.section]
+  }
   const owner = data.agencies?.find((row) => row.Owner === props.user)
   const agencies = data.agencies ?? []
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t(title)}</SectionPageLayout.Title>
       <SectionPageLayout.Actions>
+        {admin && props.section === 'overview' && <UsageLink agency={agency} />}
         {['overview', 'reports'].includes(props.section) && !invite && (
           <NativeSelect
             aria-label={t('Time zone')}
             value={offset}
             onChange={(e) => setOffset(Number(e.target.value))}
           >
-            {Array.from(
-              new Set([
+            {[
+              ...new Set([
                 0,
                 480,
                 -new Date().getTimezoneOffset(),
                 ...Array.from({ length: 27 }, (_, i) => (i - 12) * 60),
-              ])
-            ).map((n) => (
+              ]),
+            ].map((n) => (
               <NativeSelectOption key={n} value={n}>
                 UTC{n >= 0 ? '+' : ''}
                 {n / 60}
@@ -205,7 +247,7 @@ export function RiverWorkspace(props: Props) {
             ))}
           </NativeSelect>
         )}
-        {admin && (
+        {admin && props.section !== 'plans' && (
           <NativeSelect
             value={String(agency)}
             aria-label={t('Reseller')}
@@ -224,7 +266,14 @@ export function RiverWorkspace(props: Props) {
         <Button
           variant='outline'
           disabled={query.isFetching}
-          onClick={() => void query.refetch()}
+          onClick={() => {
+            void query.refetch()
+            if (props.section === 'usage' && a) {
+              void client.invalidateQueries({
+                queryKey: ['river', data.actor.UserID, 'usage', a.ID],
+              })
+            }
+          }}
         >
           {t('Refresh')}
         </Button>
@@ -264,7 +313,16 @@ export function RiverWorkspace(props: Props) {
               {t('Accept invitation')}
             </Button>
           )}
-          {admin && (
+          {admin && props.section === 'plans' && (
+            <Plans plans={data.plans ?? []} edit={setEdit} />
+          )}
+          {admin && props.section === 'usage' && !a && (
+            <UsageReport
+              actor={data.actor}
+              agency={{ ID: 0, Keys: {}, Customers: {}, Models: [] }}
+            />
+          )}
+          {admin && props.section !== 'plans' && props.section !== 'usage' && (
             <>
               {props.section === 'overview' && !a && (
                 <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
@@ -327,13 +385,18 @@ export function RiverWorkspace(props: Props) {
                       money(item.Available),
                     ],
                     actions: (
-                      <Button
-                        variant='outline'
-                        size='sm'
-                        onClick={() => select(item.ID)}
-                      >
-                        {t('Select')}
-                      </Button>
+                      <>
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          onClick={() => select(item.ID)}
+                        >
+                          {t('Select')}
+                        </Button>
+                        {['overview', 'list'].includes(props.section) && (
+                          <UsageLink agency={item.ID} />
+                        )}
+                      </>
                     ),
                   }))}
                 />
@@ -406,7 +469,7 @@ export function RiverWorkspace(props: Props) {
               )}
             </>
           )}
-          {a && (
+          {a && props.section !== 'plans' && (
             <BusinessPanel
               key={a.ID + props.section + offset}
               offset={offset}

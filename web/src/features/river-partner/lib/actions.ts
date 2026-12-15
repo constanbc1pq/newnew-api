@@ -1,8 +1,19 @@
 import { z } from 'zod'
-import { parseTimestampFromInput, formatTimestampForInput } from '@/lib/format'
-import type { Action, Agency, Edit } from '../types'
 
-export const inputSchema = z.record(z.string(), z.string().max(2000))
+import { parseTimestampFromInput, formatTimestampForInput } from '@/lib/format'
+
+import type { PolicyTemplate, Action, Agency, Edit } from '../types'
+import { limitDefaults } from './balances'
+
+export const inputSchema = z
+  .record(z.string(), z.string())
+  .superRefine((data, ctx) => {
+    for (const [key, value] of Object.entries(data)) {
+      if (value.length > (key === 'Models' || key === 'Rates' ? 48000 : 2000)) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Invalid input' })
+      }
+    }
+  })
 export type Fields = z.infer<typeof inputSchema>
 
 const limits = ['MaxConcurrent', 'Daily', 'Monthly', 'RPM', 'Models']
@@ -22,6 +33,7 @@ const policy = [
 const customer = ['Contact', 'Note', 'Rate', 'SelfKeys', ...limits]
 const fields: Record<string, string[]> = {
   agency: ['UserID', 'Name', ...policy],
+  saveTemplate: policy.filter((key) => key !== 'Contact'),
   policy,
   customer: ['Name', ...customer],
   pricing: customer,
@@ -76,7 +88,7 @@ export const labels: Record<string, string> = {
   Name: 'Name',
   Contact: 'Contact',
   Plan: 'Wholesale plan',
-  Group: 'Routing group',
+  Group: 'Channel group',
   Rate: 'Price multiplier',
   Rates: 'Model multipliers (model=rate)',
   Threshold: 'Low balance threshold (USD)',
@@ -132,8 +144,9 @@ export function fieldsFor(action: Action) {
   if (
     action.Op === 'accept' &&
     (action.CustomerLabel || action.InviteRole !== 'customer')
-  )
+  ) {
     return []
+  }
   const keys = fields[action.Op] ?? []
   if (action.Op === 'invitation' && action.Customer) return ['Expires']
   return keys
@@ -141,18 +154,21 @@ export function fieldsFor(action: Action) {
 export function initialFields(edit: Edit, a?: Agency): Fields {
   const now = Math.floor(Date.now() / 1000)
   const defaults: Fields = {
-    Group: 'default',
-    Plan: 'Standard',
+    ...(isPolicy(edit.action.Op)
+      ? { RPM: '0', Daily: '0', Monthly: '0', CustomerLimit: '0' }
+      : {}),
     Rate: '1',
     MaxConcurrent: '1',
     Method: 'Bank transfer',
     Exchange: '1',
     PaidAt: formatTimestampForInput(now),
   }
-  if (edit.action.Op === 'customer')
+  if (edit.action.Op === 'customer') {
     defaults.Rate = String((a?.DefaultRate || 20000) / 10000)
-  if (['invitation', 'staff'].includes(edit.action.Op))
+  }
+  if (['invitation', 'staff'].includes(edit.action.Op)) {
     defaults.Expires = formatTimestampForInput(now + 86400)
+  }
   return Object.fromEntries(
     fieldsFor(edit.action).map((k) => [
       k,
@@ -162,17 +178,21 @@ export function initialFields(edit: Edit, a?: Agency): Fields {
 }
 
 export function fixed(value: string, precision = 6) {
-  if (!/^\d+(?:\.\d+)?$/.test(value)) throw Error('Invalid amount or precision')
+  if (!/^\d+(?:\.\d+)?$/.test(value)) {
+    throw new Error('Invalid amount or precision')
+  }
   const [integer, fraction = ''] = value.split('.')
-  if (fraction.length > precision) throw Error('Invalid amount or precision')
+  if (fraction.length > precision) {
+    throw new Error('Invalid amount or precision')
+  }
   const n = BigInt(integer + fraction.padEnd(precision, '0'))
-  if (n > 1000000000000000n) throw Error('Invalid amount or precision')
+  if (n > 1000000000000000n) throw new Error('Invalid amount or precision')
   return Number(n)
 }
 export function ceilRatio(amount: number, scale: number, rate: number) {
-  if (rate <= 0) throw Error('Invalid amount or precision')
+  if (rate <= 0) throw new Error('Invalid amount or precision')
   const n = (BigInt(amount) * BigInt(scale) + BigInt(rate) - 1n) / BigInt(rate)
-  if (n > 1000000000000000n) throw Error('Invalid amount or precision')
+  if (n > 1000000000000000n) throw new Error('Invalid amount or precision')
   return Number(n)
 }
 export function quote(values: Fields, rate: number) {
@@ -198,7 +218,10 @@ function fieldValue(key: string, value: string) {
     case 'Rates':
       return Object.fromEntries(
         list(value).map((pair) => {
-          const [model, rate] = pair.split('=')
+          const index = pair.lastIndexOf('=')
+          if (index < 1) throw new Error('Invalid input')
+          const model = pair.slice(0, index)
+          const rate = pair.slice(index + 1)
           return [model, fixed(rate ?? '', 4)]
         })
       )
@@ -245,6 +268,17 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
   delete action.CustomerLabel
   delete action.InviteRole
   const patch = Object.fromEntries(entries)
+  if (isPolicy(action.Op)) {
+    const error = policyError(values)
+    if (error) throw new Error(error.message)
+    if (action.Op !== 'saveTemplate') {
+      if (values.TemplateID) {
+        action.TemplateID = values.TemplateID
+        action.Revision = fixed(values.Revision, 0)
+      }
+      if (!patch.Plan) patch.Plan = 'Custom'
+    }
+  }
   if (action.Op === 'brand') action.Brand = patch
   else Object.assign(action, patch)
   if (action.Op === 'receipt') {
@@ -263,16 +297,106 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
       'proof',
     ].includes(action.Op) &&
     !action.Amount
-  )
-    throw Error('Invalid amount or precision')
+  ) {
+    throw new Error('Invalid amount or precision')
+  }
   if (
     action.Op === 'issue' &&
     (!Array.isArray(action.Names) ||
       action.Names.length < 1 ||
       action.Names.length > 20)
-  )
-    throw Error('Invalid input')
-  if ('Name' in action && !action.Name) throw Error('Name is required')
-  if ('UserID' in action && !action.UserID) throw Error('Invalid input')
+  ) {
+    throw new Error('Invalid input')
+  }
+  if ('Name' in action && !action.Name) throw new Error('Name is required')
+  if ('UserID' in action && !action.UserID) throw new Error('Invalid input')
   return action
+}
+export function isPolicy(op: string) {
+  return ['agency', 'policy', 'saveTemplate'].includes(op)
+}
+export function modelList(value: string) {
+  return list(value || '')
+}
+export function overrides(value: string) {
+  return new Map(
+    list(value || '').map((pair) => {
+      const index = pair.lastIndexOf('=')
+      return [pair.slice(0, index), pair.slice(index + 1)]
+    })
+  )
+}
+export function policyError(v: Fields) {
+  const invalid = (key: string, message = 'Invalid input') => ({ key, message })
+  const models = modelList(v.Models)
+  if ('UserID' in v && !/^[1-9]\d*$/.test(v.UserID)) {
+    return invalid('UserID', 'Select a platform user')
+  }
+  const bytes = (s: string) => new TextEncoder().encode(s.trim()).length
+  if ('Name' in v && (!v.Name.trim() || bytes(v.Name) > 150)) {
+    return invalid('Name', 'Invalid reseller name')
+  }
+  if (!('Contact' in v) && !v.Plan.trim()) {
+    return invalid('Plan', 'Name is required')
+  }
+  if (bytes(v.Plan) > 100) return invalid('Plan')
+  if (bytes(v.Contact || '') > 300) return invalid('Contact')
+  if (bytes(v.ProcurementInstructions || '') > 2000) {
+    return invalid('ProcurementInstructions')
+  }
+  if (!v.Group.trim()) return invalid('Group', 'Select a group')
+  if (
+    !models.length ||
+    models.length > 256 ||
+    new Set(models).size !== models.length
+  ) {
+    return invalid('Models', 'Select 1 to 256 available models')
+  }
+  const validRate = (s: string) =>
+    /^\d+(\.\d{1,4})?$/.test(s) && Number(s) > 0 && Number(s) <= 100
+  if (!validRate(v.Rate)) {
+    return invalid('Rate', 'Enter a multiplier from 0.0001 to 100')
+  }
+  for (const [model, rate] of overrides(v.Rates)) {
+    if (!models.includes(model) || !validRate(rate)) {
+      return invalid('Rates', 'Enter a multiplier from 0.0001 to 100')
+    }
+  }
+  for (const key of ['CustomerLimit', 'RPM', 'Daily', 'Monthly']) {
+    if (v[`Limited${key}`] && !(Number(v[key]) > 0)) return invalid(key)
+  }
+  for (const key of ['MaxConcurrent', 'CustomerLimit', 'RPM']) {
+    const n = Number(v[key])
+    if (
+      !/^\d+$/.test(v[key]) ||
+      n < (key === 'MaxConcurrent' ? 1 : 0) ||
+      n > (key === 'MaxConcurrent' ? 500 : 100000)
+    ) {
+      return invalid(key)
+    }
+  }
+  for (const key of ['Daily', 'Monthly', 'Threshold']) {
+    try {
+      fixed(key === 'Threshold' ? v[key] || '0' : v[key])
+    } catch {
+      return invalid(key, 'Invalid amount or precision')
+    }
+  }
+}
+
+export function templateDefaults(plan: PolicyTemplate) {
+  return {
+    ...limitDefaults(plan),
+    Plan: plan.Plan,
+    Group: plan.Group,
+    Rate: String(plan.Rate / 10000),
+    Rates: Object.entries(plan.Rates ?? {})
+      .map(([name, n]) => `${name}=${n / 10000}`)
+      .join(','),
+    ProcurementInstructions: plan.ProcurementInstructions,
+    AllowBrand: plan.AllowBrand ? 'yes' : 'no',
+    AllowPayments: plan.AllowPayments ? 'yes' : 'no',
+    Threshold: String(plan.Threshold / 1e6),
+    CustomerLimit: String(plan.CustomerLimit),
+  }
 }

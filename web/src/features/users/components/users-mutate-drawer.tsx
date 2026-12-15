@@ -31,6 +31,8 @@ import {
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
 import { PermissionMatrix } from '@/components/permission-matrix'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -63,6 +65,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { PolicyFields } from '@/features/river-partner/PolicyFields'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
@@ -96,6 +99,8 @@ import {
   transformUserToFormDefaults,
 } from '../lib'
 import type { User } from '../types'
+import { ResellerIdentity } from './ResellerIdentity'
+import { useResellerCreation } from './use-reseller-creation'
 import { UserQuotaDialog } from './user-quota-dialog'
 import { useUsers } from './users-provider'
 
@@ -112,6 +117,7 @@ export function UsersMutateDrawer({
 }: UsersMutateDrawerProps) {
   const { t } = useTranslation()
   const isUpdate = !!currentRow
+  const reseller = useResellerCreation(open && !isUpdate)
   const { triggerRefresh, requestVerification } = useUsers()
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -161,6 +167,9 @@ export function UsersMutateDrawer({
     }
   }, [open, isUpdate, currentRow, form, t])
 
+  useEffect(() => {
+    if (reseller.account) form.setValue('password', '')
+  }, [reseller.account, form])
   const { meta: currencyMeta } = getCurrencyDisplay()
   const currencyLabel = getCurrencyLabel()
   const tokensOnly = currencyMeta.kind === 'tokens'
@@ -171,7 +180,8 @@ export function UsersMutateDrawer({
   const targetIsAdmin = (selectedRole ?? currentRow?.role ?? 0) >= ROLE.ADMIN
 
   const onSubmit = async (data: UserFormValues) => {
-    if (!isUpdate || data.password) {
+    if (isSubmitting) return
+    if (!reseller.account && (!isUpdate || data.password)) {
       if (!accountPasswordSchema.safeParse(data.password ?? '').success) {
         form.setError('password', {
           type: 'manual',
@@ -188,6 +198,14 @@ export function UsersMutateDrawer({
         currentRow?.id,
         permissionCatalog
       )
+      if (reseller.active) {
+        if (await reseller.submit(payload)) {
+          toast.success(t('Reseller enabled'))
+          onOpenChange(false)
+          triggerRefresh()
+        }
+        return
+      }
       if (
         isUpdate &&
         payload.admin_permissions &&
@@ -277,6 +295,7 @@ export function UsersMutateDrawer({
       <Sheet
         open={open}
         onOpenChange={(v) => {
+          if (isSubmitting) return
           onOpenChange(v)
           if (!v) {
             form.reset()
@@ -284,7 +303,9 @@ export function UsersMutateDrawer({
         }}
       >
         <SheetContent
-          className={sideDrawerContentClassName('sm:max-w-[600px]')}
+          className={sideDrawerContentClassName(
+            reseller.active ? 'sm:max-w-3xl' : 'sm:max-w-[600px]'
+          )}
         >
           <SheetHeader className={sideDrawerHeaderClassName()}>
             <SheetTitle>
@@ -302,118 +323,198 @@ export function UsersMutateDrawer({
               onSubmit={form.handleSubmit(onSubmit)}
               className={sideDrawerFormClassName()}
             >
-              {/* Basic Information */}
-              <SideDrawerSection>
-                <h3 className='text-sm font-medium'>
-                  {t('Basic Information')}
-                </h3>
+              <fieldset
+                disabled={isSubmitting || Boolean(reseller.account)}
+                className='min-w-0'
+              >
+                <SideDrawerSection>
+                  <h3 className='text-sm font-medium'>
+                    {t('Basic Information')}
+                  </h3>
 
-                <FormField
-                  control={form.control}
-                  name='username'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Username')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          placeholder={t('Enter username')}
-                          disabled={isUpdate}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {!isUpdate && (
                   <FormField
                     control={form.control}
-                    name='role'
+                    name='username'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Role')}</FormLabel>
-                        <Select
-                          items={[
-                            { value: '1', label: t('Common User') },
-                            { value: '10', label: t('Admin') },
-                          ]}
-                          onValueChange={(value) =>
-                            value !== null &&
-                            field.onChange(Number.parseInt(value))
-                          }
-                          value={String(field.value)}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={t('Select a role')} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent alignItemWithTrigger={false}>
-                            <SelectGroup>
-                              <SelectItem value='1'>
-                                {t('Common User')}
-                              </SelectItem>
-                              <SelectItem value='10'>{t('Admin')}</SelectItem>
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
+                        <FormLabel>{t('Username')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            placeholder={t('Enter username')}
+                            disabled={isUpdate}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {!isUpdate && (
+                    <FormField
+                      control={form.control}
+                      name='role'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('Role')}</FormLabel>
+                          <Select
+                            items={[
+                              { value: '1', label: t('Common User') },
+                              ...(reseller.allowed
+                                ? [{ value: 'reseller', label: t('Reseller') }]
+                                : []),
+                              ...(canEditAdminPermissions
+                                ? [{ value: '10', label: t('Admin') }]
+                                : []),
+                            ]}
+                            disabled={isSubmitting || Boolean(reseller.account)}
+                            onValueChange={(value) => {
+                              if (!value) return
+                              if (value === 'reseller') {
+                                field.onChange(ROLE.USER)
+                                reseller.start(
+                                  form.getValues('display_name') ||
+                                    form.getValues('username')
+                                )
+                              } else {
+                                reseller.reset()
+                                field.onChange(Number(value))
+                              }
+                            }}
+                            value={
+                              reseller.active ? 'reseller' : String(field.value)
+                            }
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder={t('Select a role')} />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent alignItemWithTrigger={false}>
+                              <SelectGroup>
+                                <SelectItem value='1'>
+                                  {t('Common User')}
+                                </SelectItem>
+                                {reseller.allowed && (
+                                  <SelectItem value='reseller'>
+                                    {t('Reseller')}
+                                  </SelectItem>
+                                )}
+                                {canEditAdminPermissions && (
+                                  <SelectItem value='10'>
+                                    {t('Admin')}
+                                  </SelectItem>
+                                )}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            {reseller.active
+                              ? t(
+                                  'Resellers manage their own customers without platform administrator access.'
+                                )
+                              : t("Set the user's role (cannot be Root)")}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  <FormField
+                    control={form.control}
+                    name='display_name'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Display Name')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            placeholder={t('Enter display name')}
+                          />
+                        </FormControl>
                         <FormDescription>
-                          {t("Set the user's role (cannot be Root)")}
+                          {t('Leave empty to use username')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-                )}
 
-                <FormField
-                  control={form.control}
-                  name='display_name'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Display Name')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          placeholder={t('Enter display name')}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t('Leave empty to use username')}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
+                  <FormField
+                    control={form.control}
+                    name='password'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Password')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='password'
+                            placeholder={
+                              isUpdate
+                                ? t('Leave empty to keep unchanged')
+                                : t('Enter password (8–128 characters)')
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </SideDrawerSection>
+              </fieldset>
+              {reseller.active && (
+                <SideDrawerSection>
+                  <h3 className='text-sm font-medium'>
+                    {t('Enable reseller')}
+                  </h3>
+                  <p className='text-muted-foreground text-xs'>
+                    {t('Personal balance and procurement funds are separate.')}
+                  </p>
+                  {reseller.account && (
+                    <p role='status'>
+                      {t(
+                        'Account created. Complete verification to enable reseller access.'
+                      )}{' '}
+                      #{reseller.account}
+                    </p>
                   )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name='password'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Password')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='password'
-                          placeholder={
-                            isUpdate
-                              ? t('Leave empty to keep unchanged')
-                              : t('Enter password (8–128 characters)')
-                          }
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                  {reseller.query.isLoading && <LoadingState />}
+                  {(reseller.query.isError || !reseller.allowed) && (
+                    <ErrorState onRetry={() => void reseller.query.refetch()} />
                   )}
-                />
-              </SideDrawerSection>
-
+                  {reseller.query.data && (
+                    <fieldset disabled={isSubmitting} className='min-w-0'>
+                      <PolicyFields
+                        newAccount
+                        op='agency'
+                        view={reseller.query.data.view}
+                        catalog={reseller.query.data.catalog}
+                        values={reseller.values}
+                        set={reseller.set}
+                      />
+                    </fieldset>
+                  )}
+                  {reseller.error && (
+                    <p role='alert' className='text-destructive text-sm'>
+                      {t(reseller.error)}
+                    </p>
+                  )}
+                </SideDrawerSection>
+              )}
               {/* Group & Quota Settings (Update only) */}
               {isUpdate && (
                 <SideDrawerSection>
                   <h3 className='text-sm font-medium'>{t('Group & Quota')}</h3>
+                  {currentRow?.river && (
+                    <div className='text-muted-foreground text-sm'>
+                      <ResellerIdentity membership={currentRow.river} />
+                      {t(
+                        'Personal balance and procurement funds are separate.'
+                      )}
+                    </div>
+                  )}
 
                   <FormField
                     control={form.control}
@@ -585,7 +686,17 @@ export function UsersMutateDrawer({
             <SheetClose render={<Button variant='outline' />}>
               {t('Close')}
             </SheetClose>
-            <Button form='user-form' type='submit' disabled={isSubmitting}>
+            <Button
+              form='user-form'
+              type='submit'
+              disabled={
+                isSubmitting ||
+                (reseller.active &&
+                  (!reseller.allowed ||
+                    !reseller.query.data ||
+                    reseller.query.isError))
+              }
+            >
               {isSubmitting ? t('Saving...') : t('Save changes')}
             </Button>
           </SheetFooter>

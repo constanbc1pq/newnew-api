@@ -52,7 +52,7 @@ afterEach(() => {
   useAuthStore.getState().auth.reset()
 })
 
-async function renderUsers(initialEntry = '/users/') {
+async function renderUsers(initialEntry = '/users/', member = false) {
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/group/') {
       return { data: { success: true, data: ['default', 'premium'] } }
@@ -65,6 +65,17 @@ async function renderUsers(initialEntry = '/users/') {
             {
               id: 2,
               username: 'premium-user',
+              river: member
+                ? {
+                    Role: 'owner',
+                    Agency: 8,
+                    Name: 'Agency Eight',
+                    State: 'paused',
+                    Enabled: true,
+                    Pending: false,
+                    Available: 0,
+                  }
+                : undefined,
               display_name: '',
               role: 1,
               status: 1,
@@ -151,4 +162,24 @@ it('restores the user group filter from the page URL on load', async () => {
   expect(get).toHaveBeenCalledWith(premiumSearchUrl)
   expect(get).not.toHaveBeenCalledWith('/api/user/', expect.anything())
   expect(getGroupFilterTrigger()).toHaveTextContent('premium')
+})
+
+it('shows the reseller and separate balances and prevents promotion from the row menu', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({
+    data: { success: true, data: { actor: { Role: 'platform', UserID: 1 } } },
+  })
+  const { get } = await renderUsers('/users/?role=%5B%22owner%22%5D', true)
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('role=owner'))
+  expect(await screen.findByText(/Agency Eight/)).toBeVisible()
+  expect(screen.getByText('Personal balance')).toBeVisible()
+  expect(screen.getByText(/Available procurement/)).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Customer usage' })
+  ).toBeVisible()
+  expect(screen.queryByRole('menuitem', { name: 'Promote' })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  )
 })

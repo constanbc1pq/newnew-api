@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { money } from '@/features/river-partner/lib/balances'
 import { getCurrencyDisplay } from '@/lib/currency'
 import { formatQuota } from '@/lib/format'
 import { useSystemConfigStore } from '@/stores/system-config-store'
@@ -44,6 +45,7 @@ import {
 } from '../constants'
 import type { User } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
+import { ResellerIdentity } from './ResellerIdentity'
 import { UserQuotaCell } from './user-quota-cell'
 
 export function useUsersColumns(): ColumnDef<User>[] {
@@ -188,7 +190,23 @@ export function useUsersColumns(): ColumnDef<User>[] {
         header: `${t('Available Balance')} (${quotaUnit})`,
         cell: ({ row }) => {
           const user = row.original
-          return <UserQuotaCell remaining={user.quota} used={user.used_quota} />
+          const personal = (
+            <UserQuotaCell remaining={user.quota} used={user.used_quota} />
+          )
+          if (user.river?.Role !== 'owner') return personal
+          return (
+            <div className='grid gap-1'>
+              <span className='text-muted-foreground text-xs'>
+                {t('Personal balance')}
+              </span>
+              {personal}
+              {user.river.Available !== undefined && (
+                <span className='text-xs tabular-nums'>
+                  {t('Available procurement')} · {money(user.river.Available)}
+                </span>
+              )}
+            </div>
+          )
         },
         size: 180,
         minSize: 160,
@@ -219,6 +237,9 @@ export function useUsersColumns(): ColumnDef<User>[] {
         accessorKey: 'role',
         header: t('Role'),
         cell: ({ row }) => {
+          if (row.original.river) {
+            return <ResellerIdentity membership={row.original.river} />
+          }
           const roleValue = row.getValue('role') as number
           const roleConfig = USER_ROLES[roleValue as keyof typeof USER_ROLES]
 
@@ -232,7 +253,7 @@ export function useUsersColumns(): ColumnDef<User>[] {
           return value.includes(String(row.getValue(id)))
         },
         enableSorting: false,
-        size: 120,
+        size: 190,
         meta: { mobileOrder: 20 },
       },
       {

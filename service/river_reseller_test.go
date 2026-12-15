@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -72,11 +73,14 @@ func TestRiverReservationRetryAndOutbox(t *testing.T) {
 	require.NoError(t, err)
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Set(RiverIdentityKey, identity)
-	info := &relaycommon.RelayInfo{RequestId: "request", OriginModelName: "image"}
+	start := time.Now().Add(-time.Second)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	info := &relaycommon.RelayInfo{RequestId: "request", OriginModelName: "image", RequestURLPath: "/v1/responses?private=value", ReasoningEffort: "medium", StartTime: start, FirstResponseTime: start.Add(100 * time.Millisecond), IsStream: true}
 	require.Nil(t, PreConsumeBilling(ctx, 100, info))
 	require.Nil(t, PreConsumeBilling(ctx, 80, info))
 	require.Nil(t, PreConsumeBilling(ctx, 120, info))
 	require.Equal(t, int32(2), reservations.Load())
+	info.Billing.(*riverBilling).usage(55465, 71, 0, 51456, 0, false, true)
 	require.Error(t, SettleBilling(ctx, info, 90))
 	info.Billing.Refund(ctx)
 	require.False(t, info.Billing.NeedsRefund())
@@ -89,6 +93,15 @@ func TestRiverReservationRetryAndOutbox(t *testing.T) {
 	var op riverOperation
 	require.NoError(t, common.Unmarshal(b, &op))
 	require.Equal(t, "settle", op.Op)
+	require.NotNil(t, op.Metrics)
+	require.Equal(t, "/v1/responses", op.Metrics.Endpoint)
+	require.Empty(t, op.Metrics.IP)
+	require.Equal(t, 100, int(*op.Metrics.FirstMS))
+	require.Equal(t, 4009, op.InputTokens)
+	require.Equal(t, 51456, *op.Metrics.CacheRead)
+	require.Zero(t, *op.Metrics.CacheWrite)
+	require.Equal(t, start.UnixMicro(), op.Metrics.StartedUS)
+	require.NotContains(t, string(b), "private=value")
 	require.NoError(t, deliverRiver(paths[0], op))
 	require.NoFileExists(t, paths[0])
 	require.NoError(t, SettleBilling(ctx, info, 90))

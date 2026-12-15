@@ -1,12 +1,14 @@
 import { Building2, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
 import type { NavGroup } from '@/components/layout/types'
+
 import { useRiverIdentity } from './api'
 import type { Actor } from './types'
 
 export const partnerSections = {
   overview: 'Business overview',
-  customers: 'Factory customers',
+  customers: 'End customers',
   keys: 'Customer keys',
   transfers: 'Receipts and transfers',
   orders: 'Sales orders',
@@ -21,15 +23,18 @@ export const partnerSections = {
 export const platformSections = {
   overview: 'Reseller overview',
   list: 'Reseller list',
-  customers: 'Factory customers',
+  plans: 'Reseller plans',
+  customers: 'End customers',
   orders: 'Purchase orders',
   pricing: 'Wholesale pricing',
+  usage: 'Customer usage',
   reports: 'Distribution reports',
   reconciliation: 'Reconciliation',
 }
 export function canOpen(actor: Actor, section: string, platform: boolean) {
-  if (platform)
+  if (platform) {
     return actor.Role === 'platform' && Object.hasOwn(platformSections, section)
+  }
   if (!Object.hasOwn(partnerSections, section)) return false
   switch (actor.Role) {
     case 'owner':

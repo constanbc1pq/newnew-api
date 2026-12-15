@@ -54,6 +54,17 @@ export const userSchema = z.object({
   linux_do_id: z.string().optional(),
   status: userStatusSchema,
   role: userRoleSchema,
+  river: z
+    .object({
+      Agency: z.number(),
+      Available: z.number().optional(),
+      Name: z.string(),
+      State: z.string(),
+      Role: z.string(),
+      Pending: z.boolean(),
+      Enabled: z.boolean(),
+    })
+    .optional(),
   created_at: z.number().optional(),
   updated_at: z.number().optional(),
   last_login_at: z.number().optional(),

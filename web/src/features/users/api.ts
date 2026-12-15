@@ -110,7 +110,7 @@ export async function getUser(id: number): Promise<ApiResponse<User>> {
 export async function createUser(
   data: UserFormData,
   proofToken?: string
-): Promise<ApiResponse<User>> {
+): Promise<ApiResponse<Pick<User, 'id'>>> {
   const res = await api.post(
     '/api/user/',
     data,

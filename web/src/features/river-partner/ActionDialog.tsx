@@ -1,27 +1,33 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { QRCodeSVG } from 'qrcode.react'
-import { Dialog } from '@/components/dialog'
+
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CopyButton } from '@/components/copy-button'
+import { Dialog } from '@/components/dialog'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { PasswordInput } from '@/components/password-input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { CopyButton } from '@/components/copy-button'
+import { Textarea } from '@/components/ui/textarea'
 import {
   SecureVerificationDialog,
   useSecureVerification,
 } from '@/features/auth/secure-verification'
 import { handleServerError } from '@/lib/handle-server-error'
+
 import { fingerprint, sendRiver } from './api'
-import { balances, money } from './lib/balances'
 import {
   buildAction,
+  isPolicy,
+  policyError,
+  modelList,
   fieldsFor,
   inputSchema,
   initialFields,
@@ -30,7 +36,9 @@ import {
   quote,
   type Fields,
 } from './lib/actions'
-import type { Edit, Result, View } from './types'
+import { balances, money } from './lib/balances'
+import { PolicyFields } from './PolicyFields'
+import type { Catalog, Edit, Result, View } from './types'
 
 type Props = {
   edit: Edit
@@ -101,7 +109,7 @@ function Delivery(props: {
     'model_provider = "river"',
     '[model_providers.river]',
     'name = "RIVER"',
-    'base_url = ' + JSON.stringify(props.view.gateway),
+    `base_url = ${JSON.stringify(props.view.gateway)}`,
     'wire_api = "responses"',
     'env_key = "RIVER_API_KEY"',
   ].join('\n')
@@ -121,8 +129,8 @@ function Delivery(props: {
             value={selected}
             onChange={(e) => setSelected(Number(e.target.value))}
           >
-            {props.result.keys.map((_, i) => (
-              <NativeSelectOption key={i} value={i}>
+            {props.result.keys.map((issued, i) => (
+              <NativeSelectOption key={issued.slice(-12)} value={i}>
                 {names[i] || String(i + 1)}
               </NativeSelectOption>
             ))}
@@ -185,12 +193,29 @@ export function ActionDialog(props: Props) {
   })
   const fields = fieldsFor(edit.action)
   const values = useWatch({ control: form.control })
+  const policy = isPolicy(edit.action.Op)
+  const catalog = useQuery({
+    queryKey: ['river', props.view.actor.UserID, 'catalog'],
+    enabled: policy,
+    gcTime: 0,
+    retry: false,
+    queryFn: () =>
+      sendRiver<Catalog>(JSON.stringify({ Action: { Op: 'catalog' } })),
+  })
+  const selectedAgency = ['agency', 'saveTemplate', 'archiveTemplate'].includes(
+    edit.action.Op
+  )
+    ? undefined
+    : a
   const mutation = useMutation({
     retry: false,
     gcTime: 0,
     mutationFn: async (input: Fields) => {
       const action = buildAction(edit, input, id)
-      const payload = JSON.stringify({ Agency: a?.ID ?? 0, Action: action })
+      const payload = JSON.stringify({
+        Agency: selectedAgency?.ID ?? 0,
+        Action: action,
+      })
       const proof = await verification.requestVerification({
         scope: 'river.write',
         context: { digest: await fingerprint(payload) },
@@ -212,22 +237,26 @@ export function ActionDialog(props: Props) {
       }
       if (response.key || response.invitation) setResult(response)
       else {
-        if (edit.action.Op === 'accept')
+        if (edit.action.Op === 'accept') {
           toast.success(t('Invitation submitted'))
-        else
+        } else {
           toast.success(
             response.status === 'received'
               ? t('Received, awaiting allocation')
               : t('Saved successfully'),
             { description: response.order }
           )
+        }
         props.close()
         if (response.agency) props.select(response.agency)
       }
-      await client.invalidateQueries({ queryKey: ['river'] })
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['river'] }),
+        client.invalidateQueries({ queryKey: ['users'] }),
+      ])
     },
   })
-  if (result)
+  if (result) {
     return (
       <Delivery
         result={result}
@@ -236,8 +265,28 @@ export function ActionDialog(props: Props) {
         close={props.close}
       />
     )
+  }
   const submit = form.handleSubmit(
-    (data) => mutation.mutate(data),
+    (data) => {
+      if (policy) {
+        const issue = policyError(data)
+        if (issue) {
+          form.setError(issue.key, { message: issue.message })
+          return
+        }
+        const route = catalog.data?.routes.find((r) => r.Group === data.Group)
+        if (
+          !route ||
+          modelList(data.Models).some((m) => !route.Models.includes(m))
+        ) {
+          form.setError('Models', {
+            message: 'Select available models in the channel group',
+          })
+          return
+        }
+      }
+      mutation.mutate(data)
+    },
     () => toast.error(t('Invalid input'))
   )
   const open = !verification.isActive
@@ -245,7 +294,8 @@ export function ActionDialog(props: Props) {
     if (!next && !mutation.isPending) props.close()
   }
   const description = [
-    a?.Name,
+    selectedAgency?.Name,
+    edit.action.Plan,
     a?.Customers[String(edit.action.Customer)]?.Name,
     edit.action.Original,
     edit.action.UserID,
@@ -270,38 +320,39 @@ export function ActionDialog(props: Props) {
           onOpenChange={onOpenChange}
           title={t(edit.title)}
           description={description || t('Confirm transaction')}
+          contentClassName={policy ? 'sm:max-w-3xl' : undefined}
         >
-          <form className='grid gap-4 sm:grid-cols-2' onSubmit={submit}>
-            {fields.includes('Plan') && !!props.view.plans?.length && (
-              <label className='col-span-full grid gap-1.5 text-sm'>
-                {t('Apply price template')}
-                <NativeSelect
-                  defaultValue=''
-                  onChange={(event) => {
-                    const plan = props.view.plans?.find(
-                      (p) => p.Name === event.target.value
-                    )
-                    if (!plan) return
-                    form.setValue('Plan', plan.Name)
-                    form.setValue('Rate', String(plan.Rate / 10000))
-                    form.setValue(
-                      'Rates',
-                      Object.entries(plan.Rates ?? {})
-                        .map(([model, rate]) => model + '=' + rate / 10000)
-                        .join(', ')
-                    )
-                  }}
+          <form
+            noValidate={policy}
+            className='grid gap-4 sm:grid-cols-2'
+            onSubmit={submit}
+          >
+            {edit.action.Op === 'agencyStatus' &&
+              values.State === 'terminated' && (
+                <p
+                  className='text-destructive col-span-full text-sm'
+                  role='alert'
                 >
-                  <NativeSelectOption value=''>
-                    {t('Select a template')}
-                  </NativeSelectOption>
-                  {props.view.plans.map((p) => (
-                    <NativeSelectOption key={p.Name} value={p.Name}>
-                      {p.Name} · {p.Rate / 10000}×
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </label>
+                  {t(
+                    'Termination is permanent. Settle funds and customer links first. The owner and staff will lose reseller access.'
+                  )}
+                </p>
+              )}
+            {policy && catalog.isLoading && <LoadingState />}
+            {policy && catalog.isError && (
+              <ErrorState onRetry={() => void catalog.refetch()} />
+            )}
+            {policy && catalog.data && (
+              <PolicyFields
+                op={edit.action.Op}
+                view={props.view}
+                catalog={catalog.data}
+                values={form.getValues()}
+                set={(key, value) => {
+                  form.setValue(key, value, { shouldDirty: true })
+                  form.clearErrors()
+                }}
+              />
             )}
             {edit.action.Op === 'procurementReturn' && (
               <p className='col-span-full text-sm'>
@@ -310,53 +361,47 @@ export function ActionDialog(props: Props) {
                 )}
               </p>
             )}
-            {fields.map((k) => {
-              const label = t(labels[k] ?? k)
-              const input = form.register(k)
-              let control = (
-                <Input
-                  {...input}
-                  autoComplete='off'
-                  type={
-                    ['Expires', 'PaidAt'].includes(k)
-                      ? 'datetime-local'
-                      : 'text'
-                  }
-                />
-              )
-              if (options[k])
-                control = (
-                  <NativeSelect {...input} className='w-full'>
-                    {options[k].map((item) => (
-                      <NativeSelectOption key={item} value={item}>
-                        {t(item)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+            {!policy &&
+              fields.map((k) => {
+                const label = t(labels[k] ?? k)
+                const input = form.register(k)
+                let control = (
+                  <Input
+                    {...input}
+                    autoComplete='off'
+                    type={
+                      ['Expires', 'PaidAt'].includes(k)
+                        ? 'datetime-local'
+                        : 'text'
+                    }
+                  />
                 )
-              if (k === 'Secret' || k === 'Webhook')
-                control = (
-                  <PasswordInput {...input} autoComplete='new-password' />
+                if (options[k]) {
+                  control = (
+                    <NativeSelect {...input} className='w-full'>
+                      {options[k].map((item) => (
+                        <NativeSelectOption key={item} value={item}>
+                          {t(item)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  )
+                }
+                if (k === 'Secret' || k === 'Webhook') {
+                  control = (
+                    <PasswordInput {...input} autoComplete='new-password' />
+                  )
+                }
+                if (['Names', 'Offline', 'Note', 'Terms', 'Home'].includes(k)) {
+                  control = <Textarea {...input} />
+                }
+                return (
+                  <label key={k} className='grid min-w-0 gap-1.5 text-sm'>
+                    {label}
+                    {control}
+                  </label>
                 )
-              if (
-                [
-                  'Names',
-                  'ProcurementInstructions',
-                  'Offline',
-                  'Note',
-                  'Terms',
-                  'Home',
-                  'Rates',
-                ].includes(k)
-              )
-                control = <Textarea {...input} />
-              return (
-                <label key={k} className='grid min-w-0 gap-1.5 text-sm'>
-                  {label}
-                  {control}
-                </label>
-              )
-            })}
+              })}
             <div className='col-span-full'>
               <Preview
                 values={inputSchema.safeParse(values).data ?? {}}
@@ -364,9 +409,23 @@ export function ActionDialog(props: Props) {
                 edit={edit}
               />
             </div>
+            {policy &&
+              Object.entries(form.formState.errors).map(([key, issue]) => (
+                <p
+                  key={key}
+                  role='alert'
+                  className='text-destructive col-span-full text-sm'
+                >
+                  {t(labels[key] ?? key)} ·{' '}
+                  {t(issue?.message || 'Invalid input')}
+                </p>
+              ))}
             <Button
               type='submit'
-              disabled={mutation.isPending}
+              disabled={
+                mutation.isPending ||
+                (policy && (!catalog.data?.routes.length || catalog.isError))
+              }
               className='col-span-full'
             >
               {t('Review and confirm')}
