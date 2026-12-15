@@ -546,6 +546,9 @@ func GetUserIdByAffCode(affCode string) (int, error) {
 	}
 	var user User
 	err := DB.Select("id").First(&user, "aff_code = ?", affCode).Error
+	if err == nil && !RiverDirectAccount(user.Id) {
+		return 0, gorm.ErrRecordNotFound
+	}
 	return user.Id, err
 }
 
@@ -673,12 +676,25 @@ func ensureEmailAvailableWithTx(tx *gorm.DB, email string, excludeUserID int) er
 }
 
 func (user *User) Insert(inviterId int) error {
+	return user.insertWithDefaults(inviterId, true)
+}
+
+// An invited factory contact receives no direct wallet, bonus or referral.
+func (user *User) InsertFactoryContact() error {
+	return user.insertWithDefaults(0, false)
+}
+
+func (user *User) insertWithDefaults(inviterId int, personal bool) error {
 	if err := DB.Transaction(func(tx *gorm.DB) error {
 		return withNormalizedEmailLock(tx, user.Email, func(tx *gorm.DB) error {
 			if err := user.prepareForInsert(tx); err != nil {
 				return err
 			}
-			user.Quota = common.QuotaForNewUser
+			if personal {
+				user.Quota = common.QuotaForNewUser
+			} else {
+				user.Quota = 0
+			}
 			user.AffCode = common.GetRandomString(4)
 
 			// 初始化用户设置，包括默认的边栏配置
@@ -694,11 +710,15 @@ func (user *User) Insert(inviterId int) error {
 		return err
 	}
 
-	user.finishInsert(inviterId)
+	user.finishInsertWithDefaults(inviterId, personal)
 	return nil
 }
 
 func (user *User) finishInsert(inviterId int) {
+	user.finishInsertWithDefaults(inviterId, true)
+}
+
+func (user *User) finishInsertWithDefaults(inviterId int, personal bool) {
 	// 用户创建成功后，根据角色初始化边栏配置
 	// 需要重新获取用户以确保有正确的ID和Role
 	var createdUser User
@@ -714,6 +734,9 @@ func (user *User) finishInsert(inviterId int) {
 		}
 	}
 
+	if !personal {
+		return
+	}
 	if common.QuotaForNewUser > 0 {
 		RecordLog(user.Id, LogTypeSystem, common.NewMessage("New user sign-up bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForNewUser)}))
 	}

@@ -19,12 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import type { AuthBundle } from '@/stores/auth-store'
 
 export type VerificationMethod =
-  | '2fa'
-  | 'passkey'
-  | 'password'
-  | 'oauth'
-  | 'session'
+  '2fa' | 'passkey' | 'password' | 'oauth' | 'session'
 export type SecurityProofScope =
+  | 'river.write'
   | 'channel.key.read'
   | 'passkey.register'
   | 'passkey.delete'
@@ -51,6 +48,7 @@ export type SecurityProofScope =
 export type AdminUserManageAction = 'disable' | 'enable' | 'promote' | 'demote'
 
 export type VerificationOperation =
+  | { scope: 'river.write'; context: { digest: string } }
   | { scope: 'channel.key.read'; context: { channel_id: number } }
   | {
       scope: 'account.binding.bind'
@@ -91,6 +89,7 @@ export type VerificationOperation =
   | {
       scope: Exclude<
         SecurityProofScope,
+        | 'river.write'
         | 'channel.key.read'
         | 'account.binding.bind'
         | 'account.binding.unbind'
@@ -143,8 +142,7 @@ export interface RequestLoginVerificationOptions {
 }
 
 export type VerificationRequest =
-  | RequestVerificationOptions
-  | RequestLoginVerificationOptions
+  RequestVerificationOptions | RequestLoginVerificationOptions
 export type LoginResult = AuthBundle | LoginChallenge
 
 export type SecureVerificationState =

@@ -23,6 +23,11 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
 	{
+		apiRouter.GET("/river/domain-proof", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RiverDomainProof)
+		apiRouter.GET("/river/brand", middleware.DisableCache(), controller.RiverPublicBrand)
+		apiRouter.POST("/river/invite", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RiverInvite)
+		apiRouter.POST("/river/console", middleware.UserAuth(), middleware.DisableCache(), controller.RiverConsole)
+		apiRouter.POST("/river/stripe/:agency/:mode", anonymousRequestBodyLimit, controller.RiverStripe)
 		apiRouter.GET("/setup", controller.GetSetup)
 		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
 		apiRouter.GET("/status", controller.GetStatus)

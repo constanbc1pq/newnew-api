@@ -30,6 +30,7 @@ import {
   CreditCard,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -61,6 +62,7 @@ import {
 import { getUserActionMessage } from '../lib'
 import type { User } from '../types'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
+import { useRiverIdentity } from '@/features/river-partner/api'
 import { useUsers } from './users-provider'
 
 const MANAGE_ACTION_TITLES: Record<AdminUserManageAction, string> = {
@@ -75,7 +77,9 @@ interface DataTableRowActionsProps {
 }
 
 export function DataTableRowActions({ row }: DataTableRowActionsProps) {
+  const river = useRiverIdentity()
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const user = row.original
   const {
     setOpen,
@@ -214,6 +218,22 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         ariaLabel={t('Open menu')}
         contentClassName='w-48'
       >
+        {river.data?.Role === 'platform' &&
+          !isAdmin &&
+          !isDisabled &&
+          user.group !== 'river_factory' && (
+            <DropdownMenuItem
+              onClick={() =>
+                void navigate({
+                  to: '/dashboard/resellers/$page',
+                  params: { page: 'list' },
+                  search: { user: user.id },
+                })
+              }
+            >
+              {t('Manage reseller access')}
+            </DropdownMenuItem>
+          )}
         {isDisabled ? (
           <DropdownMenuItem onClick={() => handleManage('enable')}>
             {t('Enable')}

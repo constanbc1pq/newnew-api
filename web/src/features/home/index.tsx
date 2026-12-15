@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { PartnerBrand } from '@/features/river-partner/PartnerBrand'
 import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
 import { RichContent } from '@/components/rich-content'
@@ -122,6 +123,7 @@ export function Home() {
 
   return (
     <PublicLayout showMainContainer={false}>
+      <PartnerBrand />
       <Hero isAuthenticated={isAuthenticated} />
       <Stats />
       <Features />

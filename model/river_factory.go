@@ -1,0 +1,132 @@
+package model
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+)
+
+const RiverFactoryGroup = "river_factory"
+
+// A factory owns the tokens even before its contact claims dashboard access.
+// It has no password, linked identity or usable personal wallet.
+func CreateRiverFactory() (int, error) {
+	u := User{Username: "rf" + common.GetUUID()[:18], DisplayName: "RIVER", Group: RiverFactoryGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: common.GetUUID(), CreatedAt: common.GetTimestamp()}
+	err := DB.Create(&u).Error
+	return u.Id, err
+}
+
+func riverDigest(secret string) string { return fmt.Sprintf("rh2_%x", sha256.Sum256([]byte(secret))) }
+
+func PrepareRiverToken(uid int) (*Token, string, error) {
+	u, err := GetUserById(uid, false)
+	if err != nil || u.Group != RiverFactoryGroup || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
+		return nil, "", gorm.ErrRecordNotFound
+	}
+	raw, err := common.GenerateKey()
+	if err != nil {
+		return nil, "", err
+	}
+	raw = "r2_" + raw
+	token := &Token{UserId: uid, Name: "RIVER", Key: riverDigest(raw), Status: common.TokenStatusDisabled, CreatedTime: common.GetTimestamp(), UnlimitedQuota: true, ExpiredTime: -1, Group: RiverFactoryGroup}
+	if err = token.Insert(); err != nil {
+		return nil, "", err
+	}
+	return token, "sk-" + raw, nil
+}
+
+func RiverToken(raw string) (*Token, error) {
+	if len(raw) != 51 || !strings.HasPrefix(raw, "r2_") {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var t Token
+	err := DB.Where(commonKeyCol+" = ? AND status = ?", riverDigest(raw), common.TokenStatusEnabled).First(&t).Error
+	if err != nil || t.Group != RiverFactoryGroup {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &t, nil
+}
+
+func ActivateRiverTokens(tokens []*Token, previous int) error {
+	if len(tokens) == 0 {
+		return gorm.ErrInvalidData
+	}
+	t := tokens[0]
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if previous > 0 {
+			if err := tx.Model(&Token{}).Where("id = ? AND user_id = ?", previous, t.UserId).Update("status", common.TokenStatusDisabled).Error; err != nil {
+				return err
+			}
+		}
+		for _, t := range tokens {
+			res := tx.Model(&Token{}).Where("id = ? AND user_id = ? AND status = ?", t.Id, t.UserId, common.TokenStatusDisabled).Update("status", common.TokenStatusEnabled)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 1 {
+				return gorm.ErrRecordNotFound
+			}
+		}
+		return nil
+	})
+}
+
+// The local guard is written before the remote claim. It cannot grant access:
+// only the reseller service can authorize a customer or assign a wallet.
+type RiverCustomerGuard struct {
+	UserId    int    `gorm:"primaryKey;autoIncrement:false"`
+	Operation string `gorm:"size:80;not null"`
+}
+
+func RiverDirectAccount(userID int) bool {
+	var count int64
+	return DB.Model(&RiverCustomerGuard{}).Where("user_id = ?", userID).Count(&count).Error == nil && count == 0
+}
+
+func GuardRiverClaim(userID int, operation string) error {
+	if userID < 1 || operation == "" || len(operation) > 80 {
+		return gorm.ErrInvalidData
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var target User
+		if err := lockForUpdate(tx).First(&target, userID).Error; err != nil {
+			return err
+		}
+		if target.Quota != 0 || target.AffQuota != 0 || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || target.Group == RiverFactoryGroup {
+			return gorm.ErrInvalidData
+		}
+		var count int64
+		if err := tx.Model(&Token{}).Where("user_id = ?", userID).Count(&count).Error; err != nil || count != 0 {
+			return gorm.ErrInvalidData
+		}
+		for _, order := range []any{&TopUp{}, &SubscriptionOrder{}} {
+			var count int64
+			if err := tx.Model(order).Where("user_id = ? AND status = ?", userID, common.TopUpStatusPending).Count(&count).Error; err != nil || count > 0 {
+				return gorm.ErrInvalidData
+			}
+		}
+		var guard RiverCustomerGuard
+		err := tx.Where("user_id = ?", userID).First(&guard).Error
+		if err == nil {
+			if guard.Operation == operation {
+				return nil
+			}
+			return gorm.ErrInvalidData
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		return tx.Create(&RiverCustomerGuard{UserId: userID, Operation: operation}).Error
+	})
+}
+func ReleaseRiverGuard(userID int, operation string) error {
+	q := DB.Where("user_id = ?", userID)
+	if operation != "" {
+		q = q.Where("operation = ?", operation)
+	}
+	return q.Delete(&RiverCustomerGuard{}).Error
+}

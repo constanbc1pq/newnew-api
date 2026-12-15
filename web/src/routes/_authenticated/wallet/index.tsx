@@ -25,8 +25,14 @@ const walletSearchSchema = z.object({
   show_history: z.boolean().optional(),
 })
 
+import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
+
 export const Route = createFileRoute('/_authenticated/wallet/')({
-  component: RouteComponent,
+  component: () => (
+    <FactoryBoundary section='wallet'>
+      <RouteComponent />
+    </FactoryBoundary>
+  ),
   validateSearch: walletSearchSchema,
 })
 

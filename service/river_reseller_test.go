@@ -94,3 +94,18 @@ func TestRiverReservationRetryAndOutbox(t *testing.T) {
 	require.NoError(t, SettleBilling(ctx, info, 90))
 	require.Equal(t, int32(2), settlements.Load())
 }
+
+func TestRiverWriteProofBindsOnlyOneDigest(t *testing.T) {
+	bind := func(data string) (VerificationBinding, error) {
+		return BindVerificationOperation(VerificationOperation{Scope: VerificationScopeRiverWrite, Context: []byte(data)})
+	}
+	a, err := bind(`{"digest":"` + strings.Repeat("a", 64) + `"}`)
+	require.NoError(t, err)
+	b, err := bind(`{"digest":"` + strings.Repeat("b", 64) + `"}`)
+	require.NoError(t, err)
+	require.NotEqual(t, a, b)
+	for _, data := range []string{`{}`, `{"digest":"abc"}`, `{"digest":"` + strings.Repeat("q", 64) + `"}`, `{"digest":"` + strings.Repeat("a", 64) + `","user_id":1}`} {
+		_, err = bind(data)
+		require.Error(t, err)
+	}
+}

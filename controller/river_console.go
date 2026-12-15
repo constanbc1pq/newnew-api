@@ -1,0 +1,224 @@
+package controller
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/gin-gonic/gin"
+)
+
+type riverPayload struct {
+	Agency, Before int64
+	Action         json.RawMessage
+}
+type riverAction struct {
+	Names                    []string
+	Reference                string
+	Op, ID, Customer, Method string
+	Target                   int64
+	UserID                   int
+	Amount                   int64
+}
+
+func RiverConsole(c *gin.Context) {
+	session, ok := middleware.GetSessionAuthIdentity(c)
+	if !ok || c.GetBool("use_access_token") || c.GetHeader("X-River-Console") != "1" || c.ContentType() != "application/json" {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	if origin := c.GetHeader("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || !strings.EqualFold(u.Host, c.Request.Host) || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+	}
+	if site := c.GetHeader("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	var request riverPayload
+	var x riverAction
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 48<<10))
+	if err != nil || common.Unmarshal(raw, &request) != nil || common.Unmarshal(request.Action, &x) != nil || x.Op == "" || x.Op == "prepare" || x.Op == "platformPayment" || request.Agency < 0 || request.Before < 0 {
+		common.ApiErrorT(c, "Invalid input")
+		return
+	}
+	if !service.RiverEnabled() && x.Op == "identity" {
+		common.ApiSuccess(c, gin.H{"actor": gin.H{"Role": "direct"}})
+		return
+	}
+	cmd := service.RiverCommand{UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
+	invitation, _ := c.Cookie(riverInviteCookie)
+	if x.Op == "accept" {
+		if x.Reference == "" || x.Reference != riverInviteFingerprint(invitation) {
+			common.ApiErrorT(c, "Invitation expired")
+			return
+		}
+		cmd.Invite = invitation
+	}
+	if x.Op == "merchant" || x.Op == "checkout" || x.Op == "procureOnline" {
+		if !requirePaymentCompliance(c) {
+			return
+		}
+	}
+	if x.Op != "identity" && x.Op != "view" {
+		cmd.Fingerprint = fmt.Sprintf("%x", sha256.Sum256(raw))
+		context, err := common.Marshal(gin.H{"digest": cmd.Fingerprint})
+		if err != nil || middleware.RequireSecurityProof(c, service.VerificationOperation{Scope: service.VerificationScopeRiverWrite, Context: context}) == nil {
+			return
+		}
+	}
+	if x.Op == "agency" || x.Op == "migrate" || x.Op == "approveBinding" {
+		if !cmd.Admin || x.UserID <= 0 {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		target, err := model.GetUserById(x.UserID, false)
+		if err != nil || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || target.Group == model.RiverFactoryGroup {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		if x.Op == "approveBinding" {
+			count, err := model.CountUserTokens(target.Id)
+			active, subErr := model.HasActiveUserSubscription(target.Id)
+			if err != nil || subErr != nil || active || count != 0 || target.Quota != 0 || target.AffQuota != 0 {
+				common.ApiErrorT(c, "Resolve personal assets before linking")
+				return
+			}
+		}
+	}
+	var tokens []*model.Token
+	var keys []string
+	switch x.Op {
+	case "issue", "rotate", "customer", "attachFactory", "approveBinding":
+		prepare := cmd
+		prepare.Action = gin.H{"Op": "prepare", "ID": x.ID, "Method": x.Op, "Customer": x.Customer, "UserID": x.UserID}
+		_, ready, err := service.RiverConsole(c.Request.Context(), prepare)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		cmd.FactoryID = ready.Factory
+		if x.Op == "issue" || x.Op == "rotate" {
+			count := 1
+			if x.Op == "issue" && len(x.Names) > 0 {
+				count = len(x.Names)
+			}
+			if count > 20 {
+				common.ApiErrorT(c, "Invalid input")
+				return
+			}
+			for range count {
+				token, key, err := model.PrepareRiverToken(ready.Factory)
+				if err != nil {
+					common.ApiErrorT(c, "Unable to prepare factory credentials")
+					return
+				}
+				cmd.TokenID = token.Id
+				cmd.Mask = key[len(key)-6:]
+				tokens = append(tokens, token)
+				keys = append(keys, key)
+				cmd.TokenIDs = append(cmd.TokenIDs, token.Id)
+				cmd.Masks = append(cmd.Masks, cmd.Mask)
+			}
+		} else if ready.Ready {
+			cmd.FactoryID, err = model.CreateRiverFactory()
+			if err != nil {
+				common.ApiErrorT(c, "Unable to prepare factory credentials")
+				return
+			}
+		}
+	case "procureOnline":
+		if !isStripeWebhookEnabled() || x.Amount < 500000 || x.Amount%10000 != 0 {
+			common.ApiErrorT(c, "Invalid input")
+			return
+		}
+	}
+	if x.Op == "approveBinding" && model.GuardRiverClaim(x.UserID, x.ID) != nil {
+		common.ApiErrorT(c, "Resolve personal assets before linking")
+		return
+	}
+	result, reply, err := service.RiverConsole(c.Request.Context(), cmd)
+	if err != nil {
+		if x.Op == "approveBinding" && reply.Error != "" {
+			if releaseErr := model.ReleaseRiverGuard(x.UserID, x.ID); releaseErr != nil {
+				common.ApiErrorT(c, "Unable to release account restrictions")
+				return
+			}
+		}
+		if x.Op == "identity" && model.RiverDirectAccount(session.UserID) {
+			common.ApiSuccess(c, gin.H{"actor": gin.H{"Role": "direct", "UserID": session.UserID}})
+			return
+		}
+		common.ApiError(c, err)
+		return
+	}
+	if x.Op == "transfer" && x.Target == 0 && cmd.Admin && !reply.Replayed {
+		if model.ReleaseRiverGuard(x.UserID, "") != nil {
+			common.ApiErrorT(c, "Unable to release account restrictions")
+			return
+		}
+	}
+	if len(tokens) > 0 {
+		if !reply.Bound || reply.Replayed || model.ActivateRiverTokens(tokens, reply.Previous) != nil {
+			common.ApiErrorT(c, "Delivery unavailable. Rotate the key.")
+			return
+		}
+		common.ApiSuccess(c, gin.H{"key": keys[0], "keys": keys})
+		return
+	}
+	if x.Op == "procureOnline" {
+		riverPurchaseLink(c, reply.Actor.Agency, x)
+		return
+	}
+	if x.Op == "accept" {
+		setRiverInvite(c, "", -1)
+	}
+	if x.Op == "identity" && reply.Actor.Role == "direct" && invitation != "" {
+		preview, err := previewRiverInvite(c, invitation)
+		if err != nil {
+			if preview.Error == "Access denied" {
+				setRiverInvite(c, "", -1)
+				common.ApiSuccess(c, result)
+				return
+			}
+			common.ApiErrorT(c, "Service unavailable")
+			return
+		}
+		common.ApiSuccess(c, gin.H{"actor": gin.H{"Role": "direct", "UserID": session.UserID, "Invitation": riverInviteFingerprint(invitation), "InviteAgency": preview.InviteAgency, "InviteCustomer": preview.InviteCustomer, "InviteRole": preview.InviteRole}})
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
+func RiverStripe(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("agency"), 10, 64)
+	mode := c.Param("mode")
+	signature := c.GetHeader("Stripe-Signature")
+	if err != nil || id <= 0 || mode != "test" && mode != "live" || signature == "" {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	if err != nil {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	_, status, err := service.RiverRequest(c.Request.Context(), fmt.Sprintf("/internal/stripe/%d/%s", id, mode), data, signature, c.Request.Host)
+	if err != nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+	c.Status(status)
+}

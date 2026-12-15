@@ -33,7 +33,13 @@ const apiKeySearchSchema = z.object({
   token: z.string().optional().catch(''),
 })
 
+import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
+
 export const Route = createFileRoute('/_authenticated/keys/')({
   validateSearch: apiKeySearchSchema,
-  component: ApiKeys,
+  component: () => (
+    <FactoryBoundary section='keys'>
+      <ApiKeys />
+    </FactoryBoundary>
+  ),
 })

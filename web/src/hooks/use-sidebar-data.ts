@@ -40,6 +40,8 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import { useRiverIdentity } from '@/features/river-partner/api'
+import { useRiverNavigation } from '@/features/river-partner/navigation'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -50,8 +52,10 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
+  const river = useRiverNavigation()
 
-  return {
+  const identity = useRiverIdentity()
+  const sidebar: SidebarData = {
     navGroups: [
       {
         id: 'chat',
@@ -107,6 +111,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           },
         ],
       },
+      ...river,
       {
         id: 'personal',
         title: t('Personal'),
@@ -181,5 +186,28 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         ],
       },
     ],
+  }
+
+  if (identity.data?.Role !== 'customer') return sidebar
+  const routes = new Set([
+    '/dashboard/overview',
+    '/keys',
+    '/usage-logs/common',
+    '/wallet',
+    '/profile',
+    '/security',
+  ])
+  return {
+    navGroups: sidebar.navGroups
+      .filter((group) => ['general', 'personal'].includes(group.id ?? ''))
+      .map((group) => ({
+        ...group,
+        items: group.items.filter(
+          (item) =>
+            'url' in item &&
+            typeof item.url === 'string' &&
+            routes.has(item.url)
+        ),
+      })),
   }
 }

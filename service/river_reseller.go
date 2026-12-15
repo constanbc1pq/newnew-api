@@ -31,11 +31,13 @@ func riverIdentity(c *gin.Context) (any, bool) {
 }
 
 type RiverIdentity struct {
+	IPs                           string
 	Agency                        int64
 	Key, Customer, Group, Version string
 	Models                        []string
 }
 type riverOperation struct {
+	UserID, TokenID                    int
 	InputTokens, OutputTokens, Images  int
 	Op, Token, ID, Key, Model, Version string
 	Agency, Amount                     int64

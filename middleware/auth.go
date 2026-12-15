@@ -77,6 +77,10 @@ func authHelper(c *gin.Context, minRole int) {
 		abortWithWebMessage(c, http.StatusUnauthorized, "AUTH_USER_INVALID", common.NewMessage("Unauthorized, invalid user info"))
 		return
 	}
+	if !riverDashboardAllowed(c, user) {
+		abortWithWebMessage(c, http.StatusForbidden, "AUTH_INSUFFICIENT_PRIVILEGE", common.NewMessage("Unauthorized, insufficient privileges"))
+		return
+	}
 	setDashboardAuthContext(c, user, identity, useAccessToken)
 	if lookup != nil {
 		setAccessTokenContext(c, lookup)
@@ -573,6 +577,10 @@ func TokenAuth() func(c *gin.Context) {
 			parts = strings.Split(key, "-")
 			key = parts[0]
 		}
+		if strings.HasPrefix(key, "r2_") {
+			riverNativeTokenAuth(c, key)
+			return
+		}
 		token, err := model.ValidateUserToken(key)
 		if token != nil {
 			id := c.GetInt("id")
@@ -621,6 +629,10 @@ func TokenAuth() func(c *gin.Context) {
 			return
 		}
 
+		if userCache.Group == model.RiverFactoryGroup {
+			abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgTokenInvalid))
+			return
+		}
 		userCache.WriteContext(c)
 
 		userGroup := userCache.Group

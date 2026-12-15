@@ -19,6 +19,7 @@ type WebAssets struct {
 }
 
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
+	router.GET("/partners/", func(c *gin.Context) { c.Redirect(http.StatusSeeOther, "/dashboard/partner/overview") })
 	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
 	compress := gzip.Gzip(gzip.DefaultCompression)
 

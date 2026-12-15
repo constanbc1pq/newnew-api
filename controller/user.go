@@ -283,7 +283,23 @@ func Register(c *gin.Context) {
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email
 	}
-	if err := cleanUser.Insert(inviterId); err != nil {
+	factorySignup := false
+	if code, _ := c.Cookie(riverInviteCookie); code != "" {
+		preview, err := previewRiverInvite(c, code)
+		if err != nil {
+			common.ApiErrorT(c, "Invitation expired")
+			return
+		}
+		factorySignup = preview.InviteRole == "customer"
+	}
+	var insertErr error
+	if factorySignup {
+		cleanUser.InviterId = 0
+		insertErr = cleanUser.InsertFactoryContact()
+	} else {
+		insertErr = cleanUser.Insert(inviterId)
+	}
+	if err := insertErr; err != nil {
 		if errors.Is(err, model.ErrEmailAlreadyTaken) {
 			common.ApiErrorT(c, "Email address is already in use")
 			return
@@ -299,7 +315,7 @@ func Register(c *gin.Context) {
 		return
 	}
 	// 生成默认令牌
-	if constant.GenerateDefaultToken {
+	if constant.GenerateDefaultToken && !factorySignup {
 		key, err := common.GenerateKey()
 		if err != nil {
 			common.ApiErrorT(c, "Failed to generate default token")

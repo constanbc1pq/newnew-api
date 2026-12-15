@@ -19,11 +19,32 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { AuthenticatedLayout } from '@/components/layout'
+import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 import { resolveAuthentication } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: async ({ location }) => {
+    if (location.pathname === '/dashboard/partner/overview' && location.hash) {
+      const code = new URLSearchParams(location.hash.replace(/^#/, '')).get(
+        'invite'
+      )
+      if (code && /^[a-f0-9]{64}$/.test(code)) {
+        const res = await api.post(
+          '/api/river/invite',
+          { Code: code },
+          { headers: { 'X-River-Console': '1' } }
+        )
+        requireServerSuccess(res.data)
+        throw redirect({
+          to: '/dashboard/partner/$page',
+          params: { page: 'overview' },
+          hash: '',
+          replace: true,
+        })
+      }
+    }
     // The root guard may have skipped its refresh because no session hint was
     // present. That skip is an optimization for public pages and must not
     // decide a protected route, so resolve against the server before

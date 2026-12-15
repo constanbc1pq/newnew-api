@@ -24,6 +24,8 @@ import {
   DASHBOARD_DEFAULT_SECTION,
 } from '@/features/dashboard/section-registry'
 
+import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
+
 export const Route = createFileRoute('/_authenticated/dashboard/$section')({
   beforeLoad: ({ params }) => {
     const validSections = DASHBOARD_SECTION_IDS as unknown as string[]
@@ -34,5 +36,9 @@ export const Route = createFileRoute('/_authenticated/dashboard/$section')({
       })
     }
   },
-  component: Dashboard,
+  component: () => (
+    <FactoryBoundary section='overview'>
+      <Dashboard />
+    </FactoryBoundary>
+  ),
 })
