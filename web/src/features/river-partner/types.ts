@@ -19,6 +19,7 @@ export type Limits = {
   Models: string[] | null
 }
 export type CustomerAccount = Limits & {
+  InheritConcurrency?: boolean
   ID: string
   UserID: number
   Name: string
@@ -102,6 +103,7 @@ export type Brand = {
   Verified: boolean
 }
 export type Agency = Limits & {
+  CustomerDefaults?: (Limits & { SelfKeys: boolean }) | null
   RetailRates?: Record<string, number>
   ID: number
   Name: string
@@ -219,6 +221,7 @@ export type Edit = {
   defaults?: Record<string, string>
 }
 export type Result = {
+  customer?: string
   key?: string
   keys?: string[]
   invitation?: string

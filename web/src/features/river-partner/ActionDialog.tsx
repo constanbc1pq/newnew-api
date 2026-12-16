@@ -24,8 +24,10 @@ import { handleServerError } from '@/lib/handle-server-error'
 
 import { fingerprint, sendRiver } from './api'
 import { ConnectionGuide } from './ConnectionGuide'
+import { CustomerFields, CustomerCreated } from './CustomerFields'
 import {
   buildAction,
+  customerError,
   isPolicy,
   policyError,
   modelList,
@@ -43,6 +45,7 @@ import type { Catalog, Edit, Result, View } from './types'
 
 type Props = {
   edit: Edit
+  next: (edit: Edit) => void
   view: View
   close: () => void
   select: (id: number) => void
@@ -189,6 +192,15 @@ export function ActionDialog(props: Props) {
   const fields = fieldsFor(edit.action)
   const values = useWatch({ control: form.control })
   const policy = isPolicy(edit.action.Op)
+  const customerForm = [
+    'customer',
+    'customerDefaults',
+    'customerProfile',
+    'retailRate',
+    'customerLimits',
+  ].includes(edit.action.Op)
+  const [advanced, toggle] = useState(false)
+  const [problem, report] = useState('')
   const catalog = useQuery({
     queryKey: ['river', props.view.actor.UserID, 'catalog'],
     enabled: policy,
@@ -230,8 +242,13 @@ export function ActionDialog(props: Props) {
         window.location.assign(response.url)
         return
       }
-      if (response.key || response.invitation) setResult(response)
-      else {
+      if (
+        response.key ||
+        response.invitation ||
+        (edit.action.Op === 'customer' && response.customer)
+      ) {
+        setResult(response)
+      } else {
         if (edit.action.Op === 'accept') {
           toast.success(t('Invitation submitted'))
         } else {
@@ -251,6 +268,17 @@ export function ActionDialog(props: Props) {
       ])
     },
   })
+  if (result?.customer && edit.action.Op === 'customer') {
+    return (
+      <CustomerCreated
+        view={props.view}
+        Customer={result.customer}
+        name={form.getValues('Name')}
+        next={props.next}
+        close={props.close}
+      />
+    )
+  }
   if (result) {
     return (
       <Delivery
@@ -269,6 +297,14 @@ export function ActionDialog(props: Props) {
   }
   const submit = form.handleSubmit(
     (data) => {
+      if (customerForm && a) {
+        const error = customerError(edit.action.Op, a, data)
+        if (error) {
+          report(error)
+          if (error !== 'Enter a customer name') toggle(true)
+          return
+        }
+      }
       if (policy) {
         const issue = policyError(data)
         if (issue) {
@@ -325,7 +361,7 @@ export function ActionDialog(props: Props) {
           contentClassName={policy ? 'sm:max-w-3xl' : undefined}
         >
           <form
-            noValidate={policy}
+            noValidate={policy || customerForm}
             className='grid gap-4 sm:grid-cols-2'
             onSubmit={submit}
           >
@@ -363,7 +399,29 @@ export function ActionDialog(props: Props) {
                 )}
               </p>
             )}
+            {customerForm && a && (
+              <CustomerFields
+                op={edit.action.Op}
+                agency={a}
+                values={form.getValues()}
+                advanced={advanced}
+                toggle={() => toggle(!advanced)}
+                set={(key, value) => {
+                  form.setValue(key, value, { shouldDirty: true })
+                  report('')
+                }}
+              />
+            )}
+            {customerForm && problem && (
+              <p
+                className='text-destructive col-span-full text-sm'
+                role='alert'
+              >
+                {t(problem)}
+              </p>
+            )}
             {!policy &&
+              !customerForm &&
               fields.map((k) => {
                 const creditKind = edit.action.Op === 'credit' && k === 'Method'
                 const label = t(creditKind ? 'Credit type' : (labels[k] ?? k))
@@ -452,11 +510,14 @@ export function ActionDialog(props: Props) {
               type='submit'
               disabled={
                 mutation.isPending ||
+                (customerForm && !a) ||
                 (policy && (!catalog.data?.routes.length || catalog.isError))
               }
               className='col-span-full'
             >
-              {t('Review and confirm')}
+              {edit.action.Op === 'customer'
+                ? t('Create customer')
+                : t('Review and confirm')}
             </Button>
           </form>
         </Dialog>

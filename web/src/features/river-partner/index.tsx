@@ -13,7 +13,7 @@ import { api } from '@/lib/api'
 
 import { ActionDialog } from './ActionDialog'
 import { useRiverIdentity, useRiverView, sendRiver } from './api'
-import { Customers, Keys } from './Customers'
+import { Customers, Keys, CustomerDefaults } from './Customers'
 import { Grid } from './Grid'
 import { money } from './lib/balances'
 import { canOpen, platformSections, partnerSections } from './navigation'
@@ -100,6 +100,7 @@ function BusinessPanel(props: PanelProps) {
       )}
       {(['overview', 'reports'].includes(section) ||
         (customer && tab === 'overview')) && <Reports {...props} />}
+      {section === 'defaults' && !admin && <CustomerDefaults {...props} />}
       {(['customers', 'transfers'].includes(section) ||
         (section === 'pricing' && !admin)) && <Customers {...props} />}
       {(section === 'keys' || (customer && tab === 'keys')) && (
@@ -495,6 +496,8 @@ export function RiverWorkspace(props: Props) {
           )}
           {edit && (
             <ActionDialog
+              key={edit.action.Op}
+              next={setEdit}
               edit={edit}
               view={data}
               select={select}

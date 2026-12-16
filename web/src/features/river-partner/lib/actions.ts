@@ -36,7 +36,10 @@ const fields: Record<string, string[]> = {
   saveTemplate: policy.filter((key) => key !== 'Contact'),
   policy,
   customer: ['Name', ...customer],
-  pricing: customer,
+  customerProfile: ['Name', 'Contact', 'Note'],
+  customerLimits: ['SelfKeys', ...limits],
+  customerDefaults: ['Rate', 'SelfKeys', ...limits],
+  retailRate: ['Rate'],
   defaults: ['Rate'],
   agencyStatus: ['State', 'Note'],
   migrate: ['UserID', 'Amount', 'Limit', 'Note'],
@@ -158,7 +161,7 @@ export const options: Record<string, string[]> = {
   ],
   AllowPayments: ['no', 'yes'],
   AllowBrand: ['no', 'yes'],
-  SelfKeys: ['yes', 'no'],
+  SelfKeys: ['no', 'yes'],
   Reusable: ['no', 'yes'],
 }
 export function fieldsFor(action: Action) {
@@ -191,8 +194,17 @@ export function initialFields(edit: Edit, a?: Agency): Fields {
     defaults.Currency = a?.CollectionCurrency || 'USD'
     defaults.Exchange = String((a?.CollectionExchange || 1000000) / 1000000)
   }
-  if (edit.action.Op === 'customer') {
+  if (['customer', 'customerDefaults'].includes(edit.action.Op)) {
+    const d = a?.CustomerDefaults
     defaults.Rate = String((a?.DefaultRate || 10000) / 10000)
+    defaults.SelfKeys = d?.SelfKeys ? 'yes' : 'no'
+    defaults.MaxConcurrent = d?.MaxConcurrent
+      ? String(Math.min(d.MaxConcurrent, a?.MaxConcurrent || d.MaxConcurrent))
+      : ''
+    defaults.Models = d?.Models?.join(', ') || ''
+    defaults.Daily = d?.Daily ? String(d.Daily / 1e6) : ''
+    defaults.Monthly = d?.Monthly ? String(d.Monthly / 1e6) : ''
+    defaults.RPM = d?.RPM ? String(d.RPM) : ''
   }
   if (['invitation', 'staff'].includes(edit.action.Op)) {
     defaults.Expires = formatTimestampForInput(now + 86400)
@@ -447,4 +459,41 @@ export function templateDefaults(plan: PolicyTemplate) {
     Threshold: String(plan.Threshold / 1e6),
     CustomerLimit: String(plan.CustomerLimit),
   }
+}
+
+export function customerError(op: string, agency: Agency, v: Fields) {
+  if (['customer', 'customerProfile'].includes(op) && !v.Name?.trim()) {
+    return 'Enter a customer name'
+  }
+  if (
+    v.Rate !== undefined &&
+    (!/^\d+(\.\d{1,4})?$/.test(v.Rate) ||
+      Number(v.Rate) < 1 ||
+      Number(v.Rate) > 100)
+  ) {
+    return 'Enter a retail multiplier from 1 to 100 with up to 4 decimal places.'
+  }
+  if (
+    v.MaxConcurrent &&
+    (!/^\d+$/.test(v.MaxConcurrent) ||
+      Number(v.MaxConcurrent) < 1 ||
+      Number(v.MaxConcurrent) > agency.MaxConcurrent)
+  ) {
+    return 'Concurrency must be within the reseller limit.'
+  }
+  if (v.RPM && (!/^\d+$/.test(v.RPM) || Number(v.RPM) > 100000)) {
+    return 'Invalid request limit'
+  }
+  for (const k of ['Daily', 'Monthly']) {
+    if (
+      v[k] &&
+      (!/^\d+(\.\d{1,6})?$/.test(v[k]) || Number(v[k]) > 1000000000)
+    ) {
+      return 'Invalid amount or precision'
+    }
+  }
+  if (modelList(v.Models).some((m) => !agency.Models?.includes(m))) {
+    return 'Unavailable models'
+  }
+  return ''
 }

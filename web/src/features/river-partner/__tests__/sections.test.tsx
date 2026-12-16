@@ -1,8 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { it, expect } from 'vitest'
+import { it, expect, vi } from 'vitest'
 
 import { ConnectionGuide } from '../ConnectionGuide'
+import { CustomerFields, CustomerCreated } from '../CustomerFields'
 import { Customers } from '../Customers'
+import {
+  initialFields,
+  buildAction,
+  fieldsFor,
+  customerError,
+} from '../lib/actions'
 import { canOpen, partnerSections } from '../navigation'
 import { Orders } from '../Orders'
 import type { PanelProps } from '../types'
@@ -149,4 +156,138 @@ it('does not offer a client example when channel capabilities are unavailable', 
   render(<ConnectionGuide view={props.data} models={['a']} />)
   expect(screen.queryByRole('option', { name: 'Codex' })).toBeNull()
   expect(screen.queryByText('Copy example')).toBeNull()
+})
+
+it('starts with managed keys, inherited concurrency and the reseller rate', () => {
+  const edit = { title: 'Add customer', action: { Op: 'customer' } }
+  const fields = initialFields(edit, {
+    ...props.a,
+    DefaultRate: 20000,
+    MaxConcurrent: 5,
+  })
+  expect(fields).toMatchObject({
+    Rate: '2',
+    SelfKeys: 'no',
+    MaxConcurrent: '',
+    Models: '',
+  })
+  expect(buildAction(edit, { ...fields, Name: ' A ' }, 'id')).toMatchObject({
+    Name: 'A',
+    Rate: 20000,
+    SelfKeys: false,
+    MaxConcurrent: 0,
+    Models: [],
+  })
+})
+it('updates only the requested customer fields', () => {
+  expect(fieldsFor({ Op: 'customerProfile' })).toEqual([
+    'Name',
+    'Contact',
+    'Note',
+  ])
+  expect(fieldsFor({ Op: 'retailRate' })).toEqual(['Rate'])
+  expect(fieldsFor({ Op: 'customerLimits' })).not.toContain('Rate')
+  expect(canOpen(props.data.actor, 'defaults', false)).toBe(true)
+  expect(
+    canOpen({ ...props.data.actor, Role: 'sales' }, 'defaults', false)
+  ).toBe(false)
+})
+
+it('keeps onboarding to three inputs and opens the authorized model selector on demand', () => {
+  const agency = {
+    ...props.a,
+    Models: ['model-a', 'model-b'],
+    MaxConcurrent: 4,
+    CustomerDefaults: {
+      MaxConcurrent: 0,
+      Daily: 1000000,
+      Monthly: 0,
+      RPM: 0,
+      SelfKeys: false,
+      Models: ['model-a'],
+    },
+  }
+  const values = initialFields(
+    { title: 'Add customer', action: { Op: 'customer' } },
+    agency
+  )
+  const args = {
+    values,
+    agency,
+    op: 'customer',
+    toggle: () => {},
+    set: () => {},
+  }
+  const { rerender } = render(<CustomerFields {...args} advanced={false} />)
+  expect(screen.getAllByRole('textbox')).toHaveLength(3)
+  expect(screen.queryByRole('spinbutton')).toBeNull()
+  expect(screen.getByText('model-a')).toBeVisible()
+  expect(customerError('customer', agency, values)).toBe(
+    'Enter a customer name'
+  )
+  expect(
+    customerError('customer', agency, { ...values, Name: 'A', Models: 'other' })
+  ).toBe('Unavailable models')
+  expect(customerError('customer', agency, { ...values, Name: 'A' })).toBe('')
+  rerender(<CustomerFields {...args} advanced />)
+  expect(screen.getByRole('button', { name: 'Select all' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Follow reseller models' })
+  ).toBeVisible()
+  expect(screen.getByLabelText('Daily limit (USD)')).toHaveValue(1)
+})
+
+it('targets the new customer with its real retail rate and limits staff shortcuts', () => {
+  const next = vi.fn()
+  const agency = {
+    ...props.a,
+    Customers: {
+      created: {
+        ID: 'created',
+        Name: 'New',
+        UserID: 23,
+        Contact: '',
+        Note: '',
+        MaxConcurrent: 4,
+        RPM: 0,
+        Daily: 0,
+        Monthly: 0,
+        Models: null,
+        Rate: 25000,
+        Enabled: true,
+        SelfKeys: false,
+        TransferPending: false,
+        Transferred: false,
+      },
+    },
+  }
+  const view = { ...props.data, agency }
+  const args = { name: 'New', view, Customer: 'created', next, close: () => {} }
+  const { rerender } = render(<CustomerCreated {...args} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Top up customer' }))
+  expect(next).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: { Op: 'receipt', Customer: 'created', Rate: 25000 },
+    })
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Issue key' }))
+  expect(next).toHaveBeenCalledWith(
+    expect.objectContaining({ action: { Op: 'issue', Customer: 'created' } })
+  )
+  rerender(
+    <CustomerCreated
+      {...args}
+      view={{ ...view, actor: { ...view.actor, Role: 'sales' } }}
+    />
+  )
+  expect(screen.queryByRole('button', { name: 'Top up customer' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Issue key' })).toBeNull()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Invite to claim account' })
+  )
+  expect(next).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: { Op: 'invitation', Customer: 'created' },
+    })
+  )
 })

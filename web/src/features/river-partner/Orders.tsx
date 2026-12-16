@@ -241,6 +241,10 @@ export function Orders(props: PanelProps) {
 
 function auditAction(kind: string) {
   if (kind === 'attachFactory') return 'attachCustomer'
+  if (kind === 'customerProfile') return 'Customer profile'
+  if (kind === 'customerLimits') return 'Usage limits'
+  if (kind === 'customerDefaults') return 'Customer defaults'
+  if (kind === 'retailRate') return 'Retail pricing'
   if (kind === 'credit') return 'Non-cash credit'
   return kind
 }

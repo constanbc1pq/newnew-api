@@ -8,7 +8,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatTimestamp } from '@/lib/format'
 
 import { ConnectionGuide } from './ConnectionGuide'
+import { CustomerSummary } from './CustomerFields'
 import { Grid } from './Grid'
+import { initialFields } from './lib/actions'
 import { balances, money, limitDefaults } from './lib/balances'
 import type { PanelProps, CustomerAccount } from './types'
 
@@ -123,14 +125,8 @@ export function Customers(props: PanelProps) {
           onClick={() =>
             edit({
               title: 'Retail pricing',
-              action: { Op: 'pricing', Customer },
-              defaults: {
-                ...limitDefaults(c),
-                Contact: c.Contact,
-                Note: c.Note,
-                Rate: String(c.Rate / 10000),
-                SelfKeys: c.SelfKeys ? 'yes' : 'no',
-              },
+              action: { Op: 'retailRate', Customer },
+              defaults: { Rate: String(c.Rate / 10000) },
             })
           }
         >
@@ -176,6 +172,55 @@ export function Customers(props: PanelProps) {
           >
             {t('Details')}
           </Link>
+        )}
+        {owner && !c.TransferPending && (
+          <>
+            <Button
+              size='sm'
+              variant='ghost'
+              onClick={() =>
+                edit({
+                  title: 'Customer profile',
+                  action: { Op: 'customerProfile', Customer },
+                  defaults: { Name: c.Name, Contact: c.Contact, Note: c.Note },
+                })
+              }
+            >
+              {t('Customer profile')}
+            </Button>
+            <Button
+              size='sm'
+              variant='ghost'
+              onClick={() =>
+                edit({
+                  title: 'Retail pricing',
+                  action: { Op: 'retailRate', Customer },
+                  defaults: { Rate: String(c.Rate / 10000) },
+                })
+              }
+            >
+              {t('Retail pricing')}
+            </Button>
+            <Button
+              size='sm'
+              variant='ghost'
+              onClick={() =>
+                edit({
+                  title: 'Usage limits',
+                  action: { Op: 'customerLimits', Customer },
+                  defaults: {
+                    ...limitDefaults(c),
+                    MaxConcurrent: c.InheritConcurrency
+                      ? ''
+                      : String(c.MaxConcurrent),
+                    SelfKeys: c.SelfKeys ? 'yes' : 'no',
+                  },
+                })
+              }
+            >
+              {t('Usage limits')}
+            </Button>
+          </>
         )}
         {c.Enabled && canIssue && (
           <Button
@@ -243,6 +288,19 @@ export function Customers(props: PanelProps) {
   return (
     <>
       <div className='flex flex-wrap gap-2'>
+        {owner && !pricing && !props.customer && (
+          <Button
+            variant='outline'
+            onClick={() =>
+              edit({
+                title: 'Customer defaults',
+                action: { Op: 'customerDefaults' },
+              })
+            }
+          >
+            {t('Customer defaults')}
+          </Button>
+        )}
         {!pricing && !props.customer && canCreate && (
           <>
             <Button
@@ -502,5 +560,22 @@ export function Keys(props: PanelProps) {
           })}
       />
     </>
+  )
+}
+
+export function CustomerDefaults({ a, edit }: PanelProps) {
+  const { t } = useTranslation()
+  const dialog = {
+    title: 'Customer defaults',
+    action: { Op: 'customerDefaults' },
+  }
+  return (
+    <section className='max-w-2xl space-y-4'>
+      <p className='text-muted-foreground text-sm'>
+        {t('Changes apply only to new customers.')}
+      </p>
+      <CustomerSummary agency={a} values={initialFields(dialog, a)} />
+      <Button onClick={() => edit(dialog)}>{t('Edit defaults')}</Button>
+    </section>
   )
 }

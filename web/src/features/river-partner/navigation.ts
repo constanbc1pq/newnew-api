@@ -25,6 +25,7 @@ export const partnerSections = {
   reports: 'Business reports',
   audit: 'Operation log',
   payments: 'Collection methods',
+  defaults: 'Customer defaults',
   branding: 'Brand settings',
   staff: 'Team members',
 }
@@ -100,7 +101,7 @@ export function useRiverNavigation(): NavGroup[] {
         {
           title: t('Settings'),
           icon: Settings,
-          sections: ['branding', 'staff'],
+          sections: ['defaults', 'branding', 'staff'],
         },
       ]
   const items = groups
