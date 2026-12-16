@@ -23,6 +23,7 @@ import {
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { fingerprint, sendRiver } from './api'
+import { ConnectionGuide } from './ConnectionGuide'
 import {
   buildAction,
   isPolicy,
@@ -50,11 +51,16 @@ type Props = {
 function Preview(props: { values: Fields; edit: Edit; view: View }) {
   const { t } = useTranslation()
   const a = props.view.agency
-  if (!a || props.edit.action.Op !== 'receipt') return null
+  if (!a || !['receipt', 'credit'].includes(props.edit.action.Op)) return null
   const c = a.Customers[String(props.edit.action.Customer)]
   if (!c) return null
   try {
-    const { retail, cost } = quote(props.values, c.Rate)
+    const { retail, cost } = quote(
+      props.edit.action.Op === 'credit'
+        ? { Currency: 'USD', OriginalAmount: props.values.Amount }
+        : props.values,
+      c.Rate
+    )
     const current = balances(a, c.ID).available
     return (
       <div className='bg-muted space-y-1 rounded-lg p-4 text-sm tabular-nums'>
@@ -62,7 +68,8 @@ function Preview(props: { values: Fields; edit: Edit; view: View }) {
           {c.Name} · {c.Rate / 10000}×
         </p>
         <p>
-          {t('Factory balance')} {money(current)} → {money(current + retail)}
+          {t('Customer balance')} {money(current)} →{' '}
+          {money(cost <= a.Available ? current + retail : current)}
         </p>
         <p>
           {t('Available procurement')} {money(a.Available)} →{' '}
@@ -73,7 +80,11 @@ function Preview(props: { values: Fields; edit: Edit; view: View }) {
         </p>
         {cost > a.Available && (
           <p role='alert' className='text-destructive'>
-            {t('Insufficient backing. Receipt will await allocation.')}
+            {t(
+              props.edit.action.Op === 'credit'
+                ? 'Insufficient balance'
+                : 'Insufficient backing. Receipt will await allocation.'
+            )}
           </p>
         )}
       </div>
@@ -94,25 +105,19 @@ function Delivery(props: {
   const [selected, setSelected] = useState(0)
   const names = props.edit.defaults?.Names?.split('\n') ?? []
   const showing = props.result.keys?.[selected] ?? key
-  const factory =
+  const customerAccount =
     props.view.agency?.Customers[String(props.edit.action.Customer)]
   const policy = Object.values(props.view.agency?.Keys ?? {}).find(
-    (k) => k.Customer === factory?.ID && k.Mask === showing?.slice(-6)
+    (k) => k.Customer === customerAccount?.ID && k.Mask === showing?.slice(-6)
   )
-  const authorized = factory?.Models?.length
-    ? factory.Models
+  const authorized = customerAccount?.Models?.length
+    ? customerAccount.Models
     : props.view.agency?.Models
-  const models = policy?.Models?.length
-    ? authorized?.filter((m) => policy.Models?.includes(m))
+  const restricted =
+    policy?.Models ?? modelList(props.edit.defaults?.Models || '')
+  const models = restricted.length
+    ? authorized?.filter((m) => restricted.includes(m))
     : authorized
-  const config = [
-    'model_provider = "river"',
-    '[model_providers.river]',
-    'name = "RIVER"',
-    `base_url = ${JSON.stringify(props.view.gateway)}`,
-    'wire_api = "responses"',
-    'env_key = "RIVER_API_KEY"',
-  ].join('\n')
   return (
     <Dialog
       open
@@ -152,17 +157,7 @@ function Delivery(props: {
             <p>
               {t('Available models')} · {models?.join(', ')}
             </p>
-            <p>
-              {t(
-                'Set RIVER_API_KEY in your environment and select river as the Codex model provider.'
-              )}
-            </p>
-            <pre className='bg-muted overflow-auto rounded-lg p-3'>
-              {config}
-            </pre>
-            <CopyButton size='sm' variant='outline' value={config}>
-              {t('Copy Codex configuration')}
-            </CopyButton>
+            <ConnectionGuide view={props.view} models={models} />
             <CopyButton
               size='sm'
               variant='outline'
@@ -260,7 +255,13 @@ export function ActionDialog(props: Props) {
     return (
       <Delivery
         result={result}
-        edit={{ ...edit, defaults: { Names: form.getValues('Names') } }}
+        edit={{
+          ...edit,
+          defaults: {
+            Names: form.getValues('Names'),
+            Models: form.getValues('Models'),
+          },
+        }}
         view={props.view}
         close={props.close}
       />
@@ -300,6 +301,7 @@ export function ActionDialog(props: Props) {
     edit.action.Original,
     edit.action.UserID,
     edit.action.Key,
+    selectedAgency?.Orders[String(edit.action.Original)]?.Method,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -363,12 +365,23 @@ export function ActionDialog(props: Props) {
             )}
             {!policy &&
               fields.map((k) => {
-                const label = t(labels[k] ?? k)
+                const creditKind = edit.action.Op === 'credit' && k === 'Method'
+                const label = t(creditKind ? 'Credit type' : (labels[k] ?? k))
+                const locked =
+                  edit.action.Op === 'proof' &&
+                  Boolean(props.view.agency?.CollectionCurrency) &&
+                  (k === 'Currency' ||
+                    k === 'Exchange' ||
+                    (k === 'Method' && !!props.view.agency?.CollectionMethod))
                 const input = form.register(k)
                 let control = (
                   <Input
                     {...input}
                     autoComplete='off'
+                    readOnly={
+                      locked || (k === 'Exchange' && values.Currency === 'USD')
+                    }
+                    required={k === 'Method' && edit.action.Op !== 'offline'}
                     type={
                       ['Expires', 'PaidAt'].includes(k)
                         ? 'datetime-local'
@@ -376,10 +389,25 @@ export function ActionDialog(props: Props) {
                     }
                   />
                 )
-                if (options[k]) {
+                const choices = creditKind
+                  ? ['gift', 'trial', 'adjustment']
+                  : options[k]
+                if (choices) {
                   control = (
-                    <NativeSelect {...input} className='w-full'>
-                      {options[k].map((item) => (
+                    <NativeSelect
+                      {...input}
+                      className='w-full'
+                      onChange={(e) => {
+                        void input.onChange(e)
+                        if (k === 'Currency') {
+                          form.setValue(
+                            'Exchange',
+                            e.target.value === 'USD' ? '1' : ''
+                          )
+                        }
+                      }}
+                    >
+                      {(locked ? [String(values[k])] : choices).map((item) => (
                         <NativeSelectOption key={item} value={item}>
                           {t(item)}
                         </NativeSelectOption>

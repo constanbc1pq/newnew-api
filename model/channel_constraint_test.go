@@ -216,3 +216,25 @@ func TestChannelSatisfiesFilters(t *testing.T) {
 	assert.False(t, ok)
 	assert.Equal(t, dto.FilterRequestPath, kind)
 }
+
+func TestDistributionEndpoints(t *testing.T) {
+	for _, tc := range []struct {
+		kind    int
+		path    string
+		allowed bool
+	}{
+		{constant.ChannelTypeOpenAI, "/v1/responses", true},
+		{constant.ChannelTypeDeepSeek, "/v1/responses", false},
+		{constant.ChannelTypeDeepSeek, "/v1/chat/completions", true},
+		{constant.ChannelTypeAnthropic, "/v1/messages", true},
+		{constant.ChannelTypeOpenAI, "/v1/messages", false},
+		{constant.ChannelTypeTaskPlugin, "/v1/chat/completions", false},
+		{constant.ChannelTypeOpenAI, "/v1/videos", false},
+	} {
+		ok, _ := ChannelSatisfiesFilters(&Channel{Type: tc.kind}, "model", []dto.ChannelFilter{{Kind: dto.FilterDistribution, RequestPath: tc.path}})
+		assert.Equal(t, tc.allowed, ok, tc.path)
+	}
+	assert.True(t, IsRiverCustomerGroup("river_factory"))
+	assert.True(t, IsRiverCustomerGroup("river_customer"))
+	assert.False(t, IsRiverCustomerGroup("default"))
+}

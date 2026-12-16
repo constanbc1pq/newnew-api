@@ -3,9 +3,9 @@ package middleware
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"github.com/QuantumNous/new-api/dto"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -21,18 +21,23 @@ func riverPrincipalID(id string) int {
 	hash := sha256.Sum256([]byte(id))
 	return -1 - int(binary.BigEndian.Uint64(hash[:8])&0x1fffffffffffff)
 }
+func distributionRequest(c *gin.Context) bool {
+	path := c.Request.URL.Path
+	if c.Query("key") != "" {
+		return false
+	}
+	if c.Request.Method == http.MethodGet && path == "/v1/models" {
+		return true
+	}
+	if _, ok := model.DistributionEndpoints[path]; !ok || (c.Request.Method != http.MethodPost && !(c.Request.Method == http.MethodGet && path == "/v1/responses")) {
+		return false
+	}
+	service.GetChannelConstraints(c).AddFilter(dto.ChannelFilter{Kind: dto.FilterDistribution, RequestPath: path})
+	return true
+}
 func riverTokenAuth(c *gin.Context, token string) {
 	path := c.Request.URL.Path
-	allowed := false
-	switch c.Request.Method {
-	case http.MethodGet:
-		allowed = path == "/v1/responses" || path == "/v1/models"
-	case http.MethodPost:
-		allowed = slices.Contains([]string{"/v1/responses", "/v1/responses/compact", "/v1/images/generations", "/v1/images/edits", "/v1/chat/completions"}, path)
-	}
-	if c.Query("key") != "" {
-		allowed = false
-	}
+	allowed := distributionRequest(c)
 	if !allowed {
 		abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgTokenInvalid))
 		return
@@ -64,11 +69,11 @@ func riverTokenAuth(c *gin.Context, token string) {
 
 func riverNativeTokenAuth(c *gin.Context, raw string) {
 	path := c.Request.URL.Path
-	allowed := c.Request.Method == http.MethodGet && (path == "/v1/responses" || path == "/v1/models") || c.Request.Method == http.MethodPost && slices.Contains([]string{"/v1/responses", "/v1/responses/compact", "/v1/images/generations", "/v1/images/edits", "/v1/chat/completions"}, path)
+	allowed := distributionRequest(c)
 	deny := func() {
 		abortWithOpenAiMessage(c, http.StatusUnauthorized, common.TranslateMessage(c, i18n.MsgTokenInvalid))
 	}
-	if !allowed || c.Query("key") != "" {
+	if !allowed {
 		deny()
 		return
 	}
@@ -78,7 +83,7 @@ func riverNativeTokenAuth(c *gin.Context, raw string) {
 		return
 	}
 	user, err := model.GetUserCache(token.UserId)
-	if err != nil || user.Group != model.RiverFactoryGroup || user.Status != common.UserStatusEnabled || user.Role != common.RoleCommonUser {
+	if err != nil || !model.IsRiverCustomerGroup(user.Group) || user.Status != common.UserStatusEnabled || user.Role != common.RoleCommonUser {
 		deny()
 		return
 	}
@@ -117,7 +122,7 @@ func riverNativeTokenAuth(c *gin.Context, raw string) {
 }
 
 func riverDashboardAllowed(c *gin.Context, user *model.UserBase) bool {
-	if user.Group == model.RiverFactoryGroup {
+	if model.IsRiverCustomerGroup(user.Group) {
 		return false
 	}
 	if user.Role >= common.RoleAdminUser {

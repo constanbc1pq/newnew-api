@@ -136,7 +136,7 @@ export function usageColumns(
       title: t('Cache creation tokens'),
       read: (r) => r.Metrics?.CacheWrite ?? undefined,
     },
-    { title: t('Images'), read: (r) => r.Images },
+    { title: t('Generated images'), read: (r) => r.Images },
     {
       title: t('Customer charge'),
       money: true,

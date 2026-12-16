@@ -1,3 +1,6 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
+
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,22 +19,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
-import { z } from 'zod'
-
+import { CustomerBoundary } from '@/features/river-partner/CustomerBoundary'
 import { Wallet } from '@/features/wallet'
 
 const walletSearchSchema = z.object({
   show_history: z.boolean().optional(),
 })
 
-import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
-
 export const Route = createFileRoute('/_authenticated/wallet/')({
   component: () => (
-    <FactoryBoundary section='wallet'>
+    <CustomerBoundary section='wallet'>
       <RouteComponent />
-    </FactoryBoundary>
+    </CustomerBoundary>
   ),
   validateSearch: walletSearchSchema,
 })

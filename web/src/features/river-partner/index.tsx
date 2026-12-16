@@ -54,7 +54,9 @@ function BusinessPanel(props: PanelProps) {
     ['keys', 'API Keys'],
     ['orders', 'Orders'],
     ['usage', 'Usage Logs'],
-    ['audit', 'Audit Logs'],
+    ...(['owner', 'finance'].includes(data.actor.Role)
+      ? [['audit', 'Audit Logs']]
+      : []),
   ]
   const more = useQuery({
     queryKey: ['river', data.actor.UserID, 'history', a.ID, before],
@@ -70,7 +72,6 @@ function BusinessPanel(props: PanelProps) {
     return <ErrorState title={t('Access denied')} />
   }
   const history = before ? more.data : data
-  const factory = data.actor.Role === 'customer'
   return (
     <>
       {customer && (
@@ -116,9 +117,8 @@ function BusinessPanel(props: PanelProps) {
           customer={customer}
         />
       )}
-      {(['reconciliation', 'transfers'].includes(section) ||
-        (customer && tab === 'audit') ||
-        (section === 'orders' && !factory)) && (
+      {(['reconciliation', 'audit'].includes(section) ||
+        (customer && tab === 'audit')) && (
         <>
           {before && more.isLoading && <LoadingState />}
           {before && more.isError && (
@@ -151,7 +151,7 @@ function BusinessPanel(props: PanelProps) {
 
 type Props = {
   platform?: boolean
-  factory?: boolean
+  customerView?: boolean
   section: string
   customer?: string
   user?: number
@@ -181,12 +181,14 @@ export function RiverWorkspace(props: Props) {
     return <ErrorState onRetry={() => void query.refetch()} />
   }
   const admin = data.actor.Role === 'platform'
-  const factory = data.actor.Role === 'customer'
+  const isCustomer = data.actor.Role === 'customer'
   const direct = data.actor.Role === 'direct'
   const a = data.agency
   const invite = direct && code && /^[a-f0-9]{64}$/.test(code)
   if (!invite && direct) return <Navigate to='/dashboard' />
-  if (!invite && !props.factory && factory) return <Navigate to='/wallet' />
+  if (!invite && !props.customerView && isCustomer) {
+    return <Navigate to='/wallet' />
+  }
   if (!invite && admin && !props.platform) {
     return (
       <Navigate
@@ -199,7 +201,7 @@ export function RiverWorkspace(props: Props) {
   }
   if (
     !invite &&
-    !(props.factory && factory) &&
+    !(props.customerView && isCustomer) &&
     !canOpen(data.actor, props.section, Boolean(props.platform))
   ) {
     return <ErrorState title={t('Access denied')} />
@@ -209,7 +211,7 @@ export function RiverWorkspace(props: Props) {
     : partnerSections
   let title = sections[props.section] || 'Overview'
   if (invite) title = 'Accept invitation'
-  if (factory) {
+  if (isCustomer) {
     title = (
       {
         overview: 'Overview',
@@ -283,8 +285,13 @@ export function RiverWorkspace(props: Props) {
           {invite && (
             <p>
               {identity.data?.InviteAgency} ·{' '}
-              {t(identity.data?.InviteRole || 'customer')} ·{' '}
-              {identity.data?.InviteCustomer}
+              {t(
+                identity.data?.InviteRole &&
+                  identity.data.InviteRole !== 'customer'
+                  ? identity.data.InviteRole
+                  : 'End customer'
+              )}{' '}
+              · {identity.data?.InviteCustomer}
             </p>
           )}
           {invite && (
@@ -401,69 +408,74 @@ export function RiverWorkspace(props: Props) {
                   }))}
                 />
               )}
-              {Boolean(data.requests?.length) && (
-                <Grid
-                  title='Pending approvals'
-                  columns={[
-                    'User ID',
-                    'Reseller',
-                    'Customer ID',
-                    'Type',
-                    'Target',
-                  ]}
-                  rows={(data.requests ?? []).map((r) => ({
-                    id: String(r.UserID),
-                    cells: [
-                      r.UserID,
-                      r.Agency,
-                      r.Customer,
-                      t(r.Kind),
-                      r.Target,
-                    ],
-                    actions:
-                      r.Agency !== agency ? (
-                        <Button onClick={() => select(r.Agency)}>
-                          {t('Select reseller')}
-                        </Button>
-                      ) : (
-                        <>
-                          <Button
-                            onClick={() =>
-                              setEdit({
-                                title: 'Approve',
-                                action: {
-                                  Op:
-                                    r.Kind === 'claim'
-                                      ? 'approveBinding'
-                                      : 'transfer',
-                                  UserID: r.UserID,
-                                  Customer: r.Customer,
-                                  Target: r.Target,
-                                },
-                              })
-                            }
-                          >
-                            {t('Approve')}
+              {['overview', 'list'].includes(props.section) &&
+                Boolean(data.requests?.length) && (
+                  <Grid
+                    title='Pending approvals'
+                    columns={[
+                      'User ID',
+                      'Reseller',
+                      'Customer ID',
+                      'Type',
+                      'Target',
+                    ]}
+                    rows={(data.requests ?? []).map((r) => ({
+                      id: String(r.UserID),
+                      cells: [
+                        r.UserID,
+                        r.Agency,
+                        r.Customer,
+                        t(
+                          r.Kind === 'transfer'
+                            ? 'Change customer affiliation'
+                            : r.Kind
+                        ),
+                        r.Target,
+                      ],
+                      actions:
+                        r.Agency !== agency ? (
+                          <Button onClick={() => select(r.Agency)}>
+                            {t('Select reseller')}
                           </Button>
-                          <Button
-                            variant='outline'
-                            onClick={() =>
-                              setEdit({
-                                title: 'Reject',
-                                action: {
-                                  Op: 'rejectBinding',
-                                  UserID: r.UserID,
-                                },
-                              })
-                            }
-                          >
-                            {t('Reject')}
-                          </Button>
-                        </>
-                      ),
-                  }))}
-                />
-              )}
+                        ) : (
+                          <>
+                            <Button
+                              onClick={() =>
+                                setEdit({
+                                  title: 'Approve',
+                                  action: {
+                                    Op:
+                                      r.Kind === 'claim'
+                                        ? 'approveBinding'
+                                        : 'transfer',
+                                    UserID: r.UserID,
+                                    Customer: r.Customer,
+                                    Target: r.Target,
+                                  },
+                                })
+                              }
+                            >
+                              {t('Approve')}
+                            </Button>
+                            <Button
+                              variant='outline'
+                              onClick={() =>
+                                setEdit({
+                                  title: 'Reject',
+                                  action: {
+                                    Op: 'rejectBinding',
+                                    UserID: r.UserID,
+                                  },
+                                })
+                              }
+                            >
+                              {t('Reject')}
+                            </Button>
+                          </>
+                        ),
+                    }))}
+                  />
+                )}
               {!a && !agencies.length && (
                 <EmptyState title={t('Select reseller')} />
               )}

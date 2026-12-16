@@ -16,6 +16,7 @@ import (
 
 func TestRiverUserDirectoryAndProtection(t *testing.T) {
 	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Token{}))
 	for i := 1; i <= 3; i++ {
 		u := model.User{Id: i, AffCode: fmt.Sprintf("code%d", i), Username: fmt.Sprintf("partner%d", i), Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default"}
 		require.NoError(t, db.Create(&u).Error)
@@ -71,6 +72,28 @@ func TestRiverUserDirectoryAndProtection(t *testing.T) {
 			w := performManageUserRequest(t, fmt.Sprintf(`{"id":%d,"action":"%s"}`, id, action))
 			require.Contains(t, w.Body.String(), map[int]string{1: "Resolve reseller membership", 2: "Service unavailable"}[id])
 		}
+	}
+	// Both generations must remain isolated from direct accounts.
+	for n, group := range []string{"river_customer", "river_factory", "default"} {
+		user := model.User{Id: 100 + n, Username: "user_" + group, AffCode: common.GetUUID(), Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Group: group}
+
+		require.NoError(t, db.Create(&user).Error)
+		token, delivered, err := model.PrepareRiverToken(user.Id)
+		if group == "default" {
+			require.Error(t, err)
+			continue
+		}
+		require.NoError(t, err)
+		if group == "river_factory" {
+			require.NoError(t, db.Model(token).Update("group", group).Error)
+		}
+		raw := strings.TrimPrefix(delivered, "sk-")
+		_, err = model.RiverToken(raw)
+		require.Error(t, err)
+		require.NoError(t, model.ActivateRiverTokens([]*model.Token{token}, 0))
+		_, err = model.RiverToken(raw)
+		require.NoError(t, err)
+		require.Error(t, model.ActivateRiverTokens([]*model.Token{token}, 0))
 	}
 	release, ok, err := service.AcquireRiverUserLock(1)
 	require.NoError(t, err)

@@ -36,7 +36,7 @@ func riverRoutes() ([]riverRoute, error) {
 	}
 	groups := map[string][]string{}
 	for _, a := range abilities {
-		if !enabled[a.ChannelId] || a.Group == "auto" || a.Group == model.RiverFactoryGroup || !partnerGroup.MatchString(a.Group) || !ratio_setting.ContainsGroupRatio(a.Group) || a.Model == "" || len(a.Model) > 160 || strings.ContainsAny(a.Model, ", \n\r\t") {
+		if !enabled[a.ChannelId] || a.Group == "auto" || model.IsRiverCustomerGroup(a.Group) || !partnerGroup.MatchString(a.Group) || !ratio_setting.ContainsGroupRatio(a.Group) || a.Model == "" || len(a.Model) > 160 || strings.ContainsAny(a.Model, ", \n\r\t") {
 			continue
 		}
 		groups[a.Group] = append(groups[a.Group], a.Model)
@@ -112,7 +112,7 @@ func riverCandidates(c *gin.Context, cmd service.RiverCommand, x riverAction) {
 	}
 	ids := []int{}
 	for _, u := range users {
-		if u.Group != model.RiverFactoryGroup && u.Status == status && u.Role == role && u.Id != cmd.UserID {
+		if !model.IsRiverCustomerGroup(u.Group) && u.Status == status && u.Role == role && u.Id != cmd.UserID {
 			ids = append(ids, u.Id)
 		}
 	}
@@ -130,4 +130,39 @@ func riverCandidates(c *gin.Context, cmd service.RiverCommand, x riverAction) {
 		}
 	}
 	common.ApiSuccess(c, gin.H{"users": list, "more": int64(x.Offset+size) < total})
+}
+
+func distributionCapabilities(group string, names []string) (map[string][]string, error) {
+	result := map[string][]string{}
+	if len(names) == 0 {
+		return result, nil
+	}
+	abilities, err := model.GetAllEnableAbilityWithChannels()
+	if err != nil {
+		return nil, err
+	}
+	seen := map[int]*model.Channel{}
+	for _, a := range abilities {
+		if a.Group != group || !slices.Contains(names, a.Model) {
+			continue
+		}
+		ch := seen[a.ChannelId]
+		if ch == nil {
+			ch, err = model.GetChannelById(a.ChannelId, false)
+			if err != nil {
+				return nil, err
+			}
+			seen[a.ChannelId] = ch
+		}
+		if ch.Status != common.ChannelStatusEnabled {
+			continue
+		}
+		for path := range model.DistributionEndpoints {
+			if ch.SupportsDistributionPath(a.Model, path) && !slices.Contains(result[a.Model], path) {
+				result[a.Model] = append(result[a.Model], path)
+			}
+		}
+		slices.Sort(result[a.Model])
+	}
+	return result, nil
 }

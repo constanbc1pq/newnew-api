@@ -7,9 +7,10 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatTimestamp } from '@/lib/format'
 
+import { ConnectionGuide } from './ConnectionGuide'
 import { Grid } from './Grid'
 import { balances, money, limitDefaults } from './lib/balances'
-import type { PanelProps, Factory } from './types'
+import type { PanelProps, CustomerAccount } from './types'
 
 export function Customers(props: PanelProps) {
   const { t } = useTranslation()
@@ -17,14 +18,16 @@ export function Customers(props: PanelProps) {
   const actor = data.actor
   const owner = actor.Role === 'owner'
   const admin = actor.Role === 'platform'
-  const finance = owner || actor.Role === 'finance'
+  const topUp = props.section === 'transfers'
+  const pricing = props.section === 'pricing'
+  const [target, setTarget] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [state, setState] = useState('')
   const canCreate =
     owner || actor.Role === 'sales' || actor.Permissions?.includes('create')
   const canIssue =
     owner || actor.Role === 'support' || actor.Permissions?.includes('keys')
-  function customerStatus(c: Factory) {
+  function customerStatus(c: CustomerAccount) {
     if (c.TransferPending) {
       return t('Transfer pending')
     }
@@ -33,12 +36,108 @@ export function Customers(props: PanelProps) {
     }
     return c.Enabled ? t('Enabled') : t('Disabled')
   }
-  const factories = Object.values(a.Customers)
+  const customers = Object.values(a.Customers)
     .filter((c) => !props.customer || props.customer === c.ID)
     .filter((c) => !state || state === String(c.Enabled))
-  const actions = (c: Factory) => {
+  if (topUp) {
+    const eligible = customers.filter(
+      (c) => c.Enabled && !c.TransferPending && !c.Transferred
+    )
+    const account = eligible.find((c) => c.ID === target)
+    return (
+      <section className='grid gap-4 rounded-xl border p-4'>
+        <label className='grid gap-2 text-sm'>
+          {t('Select a customer')}
+          <NativeSelect
+            value={account?.ID ?? ''}
+            onChange={(e) => setTarget(e.target.value)}
+          >
+            <NativeSelectOption value=''>
+              {t('End customers')}
+            </NativeSelectOption>
+            {eligible.map((c) => (
+              <NativeSelectOption key={c.ID} value={c.ID}>
+                {c.Name} · {c.ID}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
+        {!eligible.length && <p>{t('No eligible customers')}</p>}
+        {account && (
+          <p>
+            {t('Customer balance')} {money(balances(a, account.ID).available)} ·{' '}
+            {t('Price multiplier')} {account.Rate / 10000}×
+          </p>
+        )}
+        <p>
+          {t('Available procurement')} {money(a.Available)}
+        </p>
+        <div className='flex flex-wrap gap-2'>
+          <Button
+            disabled={!account}
+            onClick={() =>
+              account &&
+              edit({
+                title: 'Record receipt',
+                action: {
+                  Op: 'receipt',
+                  Customer: account.ID,
+                  Rate: account.Rate,
+                },
+              })
+            }
+          >
+            {t('Record receipt')}
+          </Button>
+          {owner && (
+            <Button
+              variant='outline'
+              disabled={!account}
+              onClick={() =>
+                account &&
+                edit({
+                  title: 'Non-cash credit',
+                  action: {
+                    Op: 'credit',
+                    Customer: account.ID,
+                    Rate: account.Rate,
+                  },
+                })
+              }
+            >
+              {t('Non-cash credit')}
+            </Button>
+          )}
+        </div>
+      </section>
+    )
+  }
+  const actions = (c: CustomerAccount) => {
     const Customer = c.ID
     if (c.Transferred) return null
+    if (pricing) {
+      return owner ? (
+        <Button
+          size='sm'
+          variant='outline'
+          onClick={() =>
+            edit({
+              title: 'Retail pricing',
+              action: { Op: 'pricing', Customer },
+              defaults: {
+                ...limitDefaults(c),
+                Contact: c.Contact,
+                Note: c.Note,
+                Rate: String(c.Rate / 10000),
+                SelfKeys: c.SelfKeys ? 'yes' : 'no',
+              },
+            })
+          }
+        >
+          {t('Edit pricing')}
+        </Button>
+      ) : null
+    }
     if (admin) {
       return (
         !c.UserID && (
@@ -46,12 +145,12 @@ export function Customers(props: PanelProps) {
             size='sm'
             onClick={() =>
               edit({
-                title: 'Create factory identity',
-                action: { Op: 'attachFactory', Customer },
+                title: 'Create customer account',
+                action: { Op: 'attachCustomer', Customer },
               })
             }
           >
-            {t('Create factory identity')}
+            {t('Create customer account')}
           </Button>
         )
       )
@@ -77,19 +176,6 @@ export function Customers(props: PanelProps) {
           >
             {t('Details')}
           </Link>
-        )}
-        {c.Enabled && finance && (
-          <Button
-            size='sm'
-            onClick={() =>
-              edit({
-                title: 'Record receipt',
-                action: { Op: 'receipt', Customer, Rate: c.Rate },
-              })
-            }
-          >
-            {t('Record receipt')}
-          </Button>
         )}
         {c.Enabled && canIssue && (
           <Button
@@ -118,25 +204,6 @@ export function Customers(props: PanelProps) {
         )}
         {owner && (
           <>
-            <Button
-              size='sm'
-              variant='outline'
-              onClick={() =>
-                edit({
-                  title: 'Retail pricing',
-                  action: { Op: 'pricing', Customer },
-                  defaults: {
-                    ...limitDefaults(c),
-                    Contact: c.Contact,
-                    Note: c.Note,
-                    Rate: String(c.Rate / 10000),
-                    SelfKeys: c.SelfKeys ? 'yes' : 'no',
-                  },
-                })
-              }
-            >
-              {t('Edit')}
-            </Button>
             <Button
               size='sm'
               variant='ghost'
@@ -176,14 +243,14 @@ export function Customers(props: PanelProps) {
   return (
     <>
       <div className='flex flex-wrap gap-2'>
-        {!props.customer && canCreate && (
+        {!pricing && !props.customer && canCreate && (
           <>
             <Button
               onClick={() =>
-                edit({ title: 'Add factory', action: { Op: 'customer' } })
+                edit({ title: 'Add customer', action: { Op: 'customer' } })
               }
             >
-              {t('Add factory')}
+              {t('Add customer')}
             </Button>
             <Button
               variant='outline'
@@ -194,6 +261,12 @@ export function Customers(props: PanelProps) {
               {t('Invitation link')}
             </Button>
           </>
+        )}
+        {owner && pricing && (
+          <p>
+            {t('Suggested retail multiplier')} ·{' '}
+            {(a.SuggestedRate || 10000) / 10000}×
+          </p>
         )}
         {owner && props.section === 'pricing' && (
           <Button
@@ -239,46 +312,57 @@ export function Customers(props: PanelProps) {
         )}
       </div>
       <Grid
-        title='End customers'
+        title={pricing ? 'Retail pricing' : 'End customers'}
         exportable
-        columns={[
-          'Customer',
-          'Contact',
-          'Factory balance',
-          'Credit added',
-          'Retail usage',
-          'Price multiplier',
-          'API Keys',
-          'Status',
-          'Customer ID',
-        ]}
-        rows={factories.map((c) => ({
+        columns={
+          pricing
+            ? ['Customer', 'Price multiplier', 'Available models', 'Status']
+            : [
+                'Customer',
+                'Contact',
+                'Customer balance',
+                'Credit added',
+                'Retail usage',
+                'Price multiplier',
+                'API Keys',
+                'Status',
+                'Customer ID',
+              ]
+        }
+        rows={customers.map((c) => ({
           id: c.ID,
-          cells: [
-            c.Name,
-            c.Contact,
-            money(balances(a, c.ID).available),
-            money(
-              Object.values(a.Orders)
-                .filter(
-                  (o) =>
-                    o.Customer === c.ID &&
-                    (o.AllocatedAt || o.Status === 'allocated')
-                )
-                .reduce((n, o) => n + o.Amount, 0)
-            ),
-            money(
-              (data.daily ?? [])
-                .filter((u) => u.Customer === c.ID)
-                .reduce((n, u) => n + u.Retail, 0)
-            ),
-            `${c.Rate / 10000}×`,
-            Object.values(a.Keys).filter(
-              (k) => k.Customer === c.ID && k.Enabled
-            ).length,
-            customerStatus(c),
-            c.ID,
-          ],
+          cells: pricing
+            ? [
+                c.Name,
+                `${c.Rate / 10000}×`,
+                (c.Models?.length ? c.Models : a.Models)?.join(', ') ?? '',
+                customerStatus(c),
+              ]
+            : [
+                c.Name,
+                c.Contact,
+                money(balances(a, c.ID).available),
+                money(
+                  Object.values(a.Orders)
+                    .filter(
+                      (o) =>
+                        o.Customer === c.ID &&
+                        (o.AllocatedAt || o.Status === 'allocated')
+                    )
+                    .reduce((n, o) => n + o.Amount, 0)
+                ),
+                money(
+                  (data.daily ?? [])
+                    .filter((u) => u.Customer === c.ID)
+                    .reduce((n, u) => n + u.Retail, 0)
+                ),
+                `${c.Rate / 10000}×`,
+                Object.values(a.Keys).filter(
+                  (k) => k.Customer === c.ID && k.Enabled
+                ).length,
+                customerStatus(c),
+                c.ID,
+              ],
           actions: actions(c),
         }))}
       />
@@ -299,6 +383,7 @@ export function Keys(props: PanelProps) {
       data.actor.Permissions?.includes('keys')
   return (
     <>
+      {customer && <ConnectionGuide view={data} models={a.Models} />}
       {canEdit && (
         <div className='flex flex-wrap gap-2'>
           {!cid && (

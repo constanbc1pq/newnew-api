@@ -297,7 +297,12 @@ export function UsageReport(props: {
               />
             }
             columns={columns
-              .filter((c) => details || !c.detail)
+              .filter(
+                (c) =>
+                  (details || !c.detail) &&
+                  (c.title !== t('Generated images') ||
+                    page.items.some((r) => r.Images > 0))
+              )
               .map((c) => ({
                 id: c.title,
                 header: c.title,

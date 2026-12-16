@@ -48,7 +48,7 @@ export function Settings(props: PanelProps) {
               id: String(m.UserID),
               cells: [
                 m.UserID,
-                t(m.Role),
+                t(m.Role === 'customer' ? 'End customer' : m.Role),
                 m.Scope?.join(', ') || t('All'),
                 m.Permissions?.join(', ') || '',
                 m.Enabled ? t('Enabled') : t('Disabled'),
@@ -104,7 +104,12 @@ export function Settings(props: PanelProps) {
             edit({
               title: 'Offline collection',
               action: { Op: 'offline' },
-              defaults: { Offline: a.Offline },
+              defaults: {
+                Offline: a.Offline,
+                Method: a.CollectionMethod || '',
+                Currency: a.CollectionCurrency || 'USD',
+                Exchange: String((a.CollectionExchange || 1000000) / 1000000),
+              },
             })
           }
         >
@@ -200,7 +205,7 @@ export function Settings(props: PanelProps) {
       <>
         <p role='alert'>
           {t(
-            'Cutover disables legacy keys. Reissue credentials after mapping factory identities.'
+            'Cutover disables legacy keys. Reissue credentials after linking customer accounts.'
           )}
         </p>
         <Grid
@@ -236,7 +241,7 @@ export function Settings(props: PanelProps) {
             id: m.Login || String(m.UserID),
             cells: [
               m.Login || '',
-              t(m.Role),
+              t(m.Role === 'customer' ? 'End customer' : m.Role),
               m.Customer,
               m.Enabled ? t('Enabled') : t('Disabled'),
             ],

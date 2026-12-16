@@ -629,7 +629,7 @@ func TokenAuth() func(c *gin.Context) {
 			return
 		}
 
-		if userCache.Group == model.RiverFactoryGroup {
+		if model.IsRiverCustomerGroup(userCache.Group) {
 			abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgTokenInvalid))
 			return
 		}

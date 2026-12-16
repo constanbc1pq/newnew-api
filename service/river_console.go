@@ -15,14 +15,16 @@ import (
 )
 
 type RiverCommand struct {
-	Invite                     string
-	TokenIDs                   []int
-	Masks                      []string
-	UserID, FactoryID, TokenID int
-	Admin                      bool
-	Agency, Before             int64
-	Fingerprint, Mask, Host    string
-	Action                     any
+	Invite                  string
+	TokenIDs                []int
+	Masks                   []string
+	UserID, TokenID         int
+	CustomerUserID          int  `json:"FactoryID"`
+	IncludeRoute            bool `json:",omitempty"`
+	Admin                   bool
+	Agency, Before          int64
+	Fingerprint, Mask, Host string
+	Action                  any
 }
 
 type RiverReply struct {
@@ -31,7 +33,8 @@ type RiverReply struct {
 		Role   string
 		Agency int64
 	} `json:"actor"`
-	Factory, Previous      int
+	CustomerUserID         int `json:"factory"`
+	Previous               int
 	Bound, Replayed, Ready bool
 	Error                  string
 }

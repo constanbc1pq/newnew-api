@@ -1,3 +1,8 @@
+import { createFileRoute } from '@tanstack/react-router'
+import z from 'zod'
+
+import { ApiKeys } from '@/features/keys'
+import { API_KEY_STATUS_OPTIONS } from '@/features/keys/constants'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,11 +21,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
-import z from 'zod'
-
-import { ApiKeys } from '@/features/keys'
-import { API_KEY_STATUS_OPTIONS } from '@/features/keys/constants'
+import { CustomerBoundary } from '@/features/river-partner/CustomerBoundary'
 
 const apiKeySearchSchema = z.object({
   page: z.number().optional().catch(1),
@@ -33,13 +34,11 @@ const apiKeySearchSchema = z.object({
   token: z.string().optional().catch(''),
 })
 
-import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
-
 export const Route = createFileRoute('/_authenticated/keys/')({
   validateSearch: apiKeySearchSchema,
   component: () => (
-    <FactoryBoundary section='keys'>
+    <CustomerBoundary section='keys'>
       <ApiKeys />
-    </FactoryBoundary>
+    </CustomerBoundary>
   ),
 })

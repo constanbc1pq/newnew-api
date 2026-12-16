@@ -191,7 +191,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const isDisabled = user.status === USER_STATUS.DISABLED
   const isAdmin = user.role >= USER_ROLE.ADMIN
   const isRoot = user.role === USER_ROLE.ROOT
-  const protectedAccount = Boolean(user.river) || user.group === 'river_factory'
+  const protectedAccount =
+    Boolean(user.river) ||
+    user.group === 'river_factory' ||
+    user.group === 'river_customer'
   const agency = user.river?.Agency
 
   if (isUserDeleted(user)) {

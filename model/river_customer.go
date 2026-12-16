@@ -4,18 +4,25 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/QuantumNous/new-api/constant"
+	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
 
-const RiverFactoryGroup = "river_factory"
+const RiverCustomerGroup = "river_customer"
 
-// A factory owns the tokens even before its contact claims dashboard access.
+// Keep existing isolated accounts protected during rolling upgrades.
+func IsRiverCustomerGroup(group string) bool {
+	return group == RiverCustomerGroup || group == "river_factory"
+}
+
+// A customer owns the tokens even before its contact claims dashboard access.
 // It has no password, linked identity or usable personal wallet.
-func CreateRiverFactory() (int, error) {
-	u := User{Username: "rf" + common.GetUUID()[:18], DisplayName: "RIVER", Group: RiverFactoryGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: common.GetUUID(), CreatedAt: common.GetTimestamp()}
+func CreateRiverCustomer() (int, error) {
+	u := User{Username: "rf" + common.GetUUID()[:18], DisplayName: "RIVER", Group: RiverCustomerGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: common.GetUUID(), CreatedAt: common.GetTimestamp()}
 	err := DB.Create(&u).Error
 	return u.Id, err
 }
@@ -24,7 +31,7 @@ func riverDigest(secret string) string { return fmt.Sprintf("rh2_%x", sha256.Sum
 
 func PrepareRiverToken(uid int) (*Token, string, error) {
 	u, err := GetUserById(uid, false)
-	if err != nil || u.Group != RiverFactoryGroup || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
+	if err != nil || !IsRiverCustomerGroup(u.Group) || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
 		return nil, "", gorm.ErrRecordNotFound
 	}
 	raw, err := common.GenerateKey()
@@ -32,7 +39,7 @@ func PrepareRiverToken(uid int) (*Token, string, error) {
 		return nil, "", err
 	}
 	raw = "r2_" + raw
-	token := &Token{UserId: uid, Name: "RIVER", Key: riverDigest(raw), Status: common.TokenStatusDisabled, CreatedTime: common.GetTimestamp(), UnlimitedQuota: true, ExpiredTime: -1, Group: RiverFactoryGroup}
+	token := &Token{UserId: uid, Name: "RIVER", Key: riverDigest(raw), Status: common.TokenStatusDisabled, CreatedTime: common.GetTimestamp(), UnlimitedQuota: true, ExpiredTime: -1, Group: RiverCustomerGroup}
 	if err = token.Insert(); err != nil {
 		return nil, "", err
 	}
@@ -44,8 +51,8 @@ func RiverToken(raw string) (*Token, error) {
 		return nil, gorm.ErrRecordNotFound
 	}
 	var t Token
-	err := DB.Where(commonKeyCol+" = ? AND status = ?", riverDigest(raw), common.TokenStatusEnabled).First(&t).Error
-	if err != nil || t.Group != RiverFactoryGroup {
+	err := DB.Where(&Token{Key: riverDigest(raw), Status: common.TokenStatusEnabled}).First(&t).Error
+	if err != nil || !IsRiverCustomerGroup(t.Group) {
 		return nil, gorm.ErrRecordNotFound
 	}
 	return &t, nil
@@ -96,7 +103,7 @@ func GuardRiverClaim(userID int, operation string) error {
 		if err := lockForUpdate(tx).First(&target, userID).Error; err != nil {
 			return err
 		}
-		if target.Quota != 0 || target.AffQuota != 0 || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || target.Group == RiverFactoryGroup {
+		if target.Quota != 0 || target.AffQuota != 0 || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || IsRiverCustomerGroup(target.Group) {
 			return gorm.ErrInvalidData
 		}
 		var count int64
@@ -129,4 +136,29 @@ func ReleaseRiverGuard(userID int, operation string) error {
 		q = q.Where("operation = ?", operation)
 	}
 	return q.Delete(&RiverCustomerGuard{}).Error
+}
+
+// Include only relay paths with synchronous usage settlement and rollback.
+var DistributionEndpoints = map[string]constant.EndpointType{
+	"/v1/chat/completions":   constant.EndpointTypeOpenAI,
+	"/v1/responses":          constant.EndpointTypeOpenAIResponse,
+	"/v1/responses/compact":  constant.EndpointTypeOpenAIResponseCompact,
+	"/v1/images/generations": constant.EndpointTypeImageGeneration,
+	"/v1/images/edits":       constant.EndpointTypeImageGeneration,
+	"/v1/messages":           constant.EndpointTypeAnthropic,
+}
+
+func (ch *Channel) SupportsDistributionPath(name, path string) bool {
+	endpoint, ok := DistributionEndpoints[path]
+	if !ok || name == "" || ch.Type == constant.ChannelTypeTaskPlugin {
+		return false
+	}
+	if constant.IsAdvancedCustomChannel(ch.Type) {
+		cfg := ch.GetOtherSettings().AdvancedCustom
+		return cfg != nil && cfg.SupportsPathForModel(path, name)
+	}
+	if ch.Type == constant.ChannelTypeOpenAI && (endpoint == constant.EndpointTypeOpenAIResponse || endpoint == constant.EndpointTypeOpenAIResponseCompact) && !common.IsImageGenerationModel(name) {
+		return true
+	}
+	return slices.Contains(common.GetEndpointTypesByChannelType(ch.Type, name), endpoint)
 }

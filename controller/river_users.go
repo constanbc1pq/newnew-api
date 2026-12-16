@@ -78,7 +78,7 @@ func writeUserPage(c *gin.Context, page *common.PageInfo, users []*model.User, t
 func (row riverUserRow) matches(role string) bool {
 	m := row.River
 	if role == "direct" {
-		return m == nil && row.Group != model.RiverFactoryGroup
+		return m == nil && !model.IsRiverCustomerGroup(row.Group)
 	}
 	if m == nil {
 		return false

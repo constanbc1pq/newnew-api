@@ -18,7 +18,7 @@ export type Limits = {
   Monthly: number
   Models: string[] | null
 }
-export type Factory = Limits & {
+export type CustomerAccount = Limits & {
   ID: string
   UserID: number
   Name: string
@@ -111,9 +111,13 @@ export type Agency = Limits & {
   Contact: string
   Plan: string
   ProcurementInstructions: string
+  CollectionCurrency?: string
+  CollectionMethod?: string
+  CollectionExchange?: number
   Offline: string
   State: string
   CustomerLimit: number
+  SuggestedRate?: number
   DefaultRate: number
   Threshold: number
   Wholesale: number
@@ -123,7 +127,7 @@ export type Agency = Limits & {
   V2: boolean
   Brand: Brand
   ActiveMode: string
-  Customers: Record<string, Factory>
+  Customers: Record<string, CustomerAccount>
   Keys: Record<string, Credential>
   Orders: Record<string, Order>
   Lots: { Customer: string; Retail: number; Cost: number }[] | null
@@ -181,6 +185,7 @@ export type View = {
   actor: Actor
   agency?: Agency
   agencies?: Summary[] | null
+  endpoints?: Record<string, string[]>
   gateway: string
   site: string
   events: Entry[] | null
@@ -200,6 +205,10 @@ export type View = {
     Retail: number
     Cost: number
     Calls: number
+    InputTokens?: number
+    OutputTokens?: number
+    CacheRead?: number
+    CacheWrite?: number
     Images: number
   }[]
 }

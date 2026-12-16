@@ -1,4 +1,11 @@
-import { Building2, Users } from 'lucide-react'
+import {
+  Building2,
+  Users,
+  Wallet,
+  ChartColumn,
+  Store,
+  Settings,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { NavGroup } from '@/components/layout/types'
@@ -10,14 +17,15 @@ export const partnerSections = {
   overview: 'Business overview',
   customers: 'End customers',
   keys: 'Customer keys',
-  transfers: 'Receipts and transfers',
+  transfers: 'Customer top-ups',
   orders: 'Sales orders',
   wallet: 'Procurement wallet',
   pricing: 'Retail pricing',
   usage: 'Customer usage',
-  reports: 'Profit reports',
+  reports: 'Business reports',
+  audit: 'Operation log',
   payments: 'Collection methods',
-  branding: 'Partner branding',
+  branding: 'Brand settings',
   staff: 'Team members',
 }
 export const platformSections = {
@@ -46,6 +54,7 @@ export function canOpen(actor: Actor, section: string, platform: boolean) {
         'wallet',
         'orders',
         'transfers',
+        'audit',
         'usage',
         'reports',
       ].includes(section)
@@ -63,25 +72,57 @@ export function useRiverNavigation(): NavGroup[] {
   const { data } = useRiverIdentity()
   if (!data || data.Role === 'direct' || data.Role === 'customer') return []
   const platform = data.Role === 'platform'
-  const sections = platform ? platformSections : partnerSections
-  const items = Object.entries(sections)
-    .filter(([key]) => canOpen(data, key, platform))
-    .map(([key, label]) => ({
-      title: t(label),
-      url: (platform ? '/dashboard/resellers/' : '/dashboard/partner/') + key,
-    }))
-  if (!items.length) return []
-  return [
-    {
-      id: 'river',
-      title: t('Distribution'),
-      items: [
+  const groups = platform
+    ? [
         {
-          title: platform ? t('Reseller management') : t('Partner management'),
-          icon: platform ? Building2 : Users,
-          items,
+          title: t('Reseller management'),
+          icon: Building2,
+          sections: platformSections,
         },
-      ],
-    },
-  ]
+      ]
+    : [
+        {
+          title: t('Business management'),
+          icon: Store,
+          sections: ['overview', 'pricing'],
+        },
+        { title: t('Customers'), icon: Users, sections: ['customers', 'keys'] },
+        {
+          title: t('Financial management'),
+          icon: Wallet,
+          sections: ['transfers', 'orders', 'wallet', 'payments'],
+        },
+        {
+          title: t('Data and reports'),
+          icon: ChartColumn,
+          sections: ['usage', 'reports', 'audit'],
+        },
+        {
+          title: t('Settings'),
+          icon: Settings,
+          sections: ['branding', 'staff'],
+        },
+      ]
+  const items = groups
+    .map(({ title, icon, sections }) => {
+      const pages = Array.isArray(sections)
+        ? Object.entries(partnerSections).filter(([key]) =>
+            sections.includes(key)
+          )
+        : Object.entries(sections)
+      return {
+        title,
+        icon,
+        items: pages
+          .filter(([key]) => canOpen(data, key, platform))
+          .map(([key, label]) => ({
+            title: t(label),
+            url:
+              (platform ? '/dashboard/resellers/' : '/dashboard/partner/') +
+              key,
+          })),
+      }
+    })
+    .filter((group) => group.items.length > 0)
+  return items.length ? [{ id: 'river', title: t('Distribution'), items }] : []
 }

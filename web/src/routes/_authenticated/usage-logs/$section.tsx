@@ -1,3 +1,6 @@
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import z from 'zod'
+
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,9 +19,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, redirect } from '@tanstack/react-router'
-import z from 'zod'
-
+import { CustomerBoundary } from '@/features/river-partner/CustomerBoundary'
 import { UsageLogs } from '@/features/usage-logs'
 import {
   isUsageLogsSectionId,
@@ -52,8 +53,6 @@ const usageLogsSearchSchema = z.object({
   endTime: z.number().optional(),
 })
 
-import { FactoryBoundary } from '@/features/river-partner/FactoryBoundary'
-
 export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
   beforeLoad: ({ params, search }) => {
     if (!isUsageLogsSectionId(params.section)) {
@@ -77,8 +76,8 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
   },
   validateSearch: usageLogsSearchSchema,
   component: () => (
-    <FactoryBoundary section='usage'>
+    <CustomerBoundary section='usage'>
       <UsageLogs />
-    </FactoryBoundary>
+    </CustomerBoundary>
   ),
 })

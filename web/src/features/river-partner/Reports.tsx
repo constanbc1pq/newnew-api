@@ -1,18 +1,20 @@
-import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatNumber } from '@/lib/format'
-import { Statement } from './Statement'
+
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
+import { Statement } from './Statement'
 import type { PanelProps } from './types'
 
 export function Reports(props: PanelProps) {
   const { t } = useTranslation()
-  const { data, a, edit, offset } = props
+  const { data, a, offset } = props
   const day = (epoch: number) =>
     new Date((epoch + offset * 60) * 1000).toISOString().slice(0, 10)
   const [today] = useState(() => Math.floor(Date.now() / 1000))
@@ -22,7 +24,7 @@ export function Reports(props: PanelProps) {
     props.customer || data.actor.Customer
   )
   const role = data.actor.Role
-  const factory = role === 'customer'
+  const isCustomer = role === 'customer'
   const finance = role === 'owner' || role === 'finance'
   const financial = finance || role === 'platform'
   const funds = balances(a, customer)
@@ -75,31 +77,66 @@ export function Reports(props: PanelProps) {
     .sort((l, r) => r.total - l.total)
   const byModel = new Map<
     string,
-    { retail: number; cost: number; calls: number; images: number }
+    {
+      retail: number
+      cost: number
+      calls: number
+      images: number
+      input: number
+      output: number
+      cache: number
+    }
   >()
   for (const row of usage) {
     const total = byModel.get(row.Model) ?? {
       retail: 0,
       cost: 0,
       calls: 0,
+      input: 0,
+      output: 0,
+      cache: 0,
       images: 0,
     }
     total.retail += row.Retail
     total.cost += row.Cost
     total.calls += row.Calls
+    total.input += row.InputTokens ?? 0
+    total.output += row.OutputTokens ?? 0
+    total.cache += (row.CacheRead ?? 0) + (row.CacheWrite ?? 0)
     total.images += row.Images
     byModel.set(row.Model, total)
   }
-  const current = a.Customers[customer]
+  const overview =
+    props.section === 'overview' && !isCustomer && !props.customer
+  const totals = usage.reduce(
+    (v, row) => ({
+      input: v.input + (row.InputTokens ?? 0),
+      output: v.output + (row.OutputTokens ?? 0),
+      read: v.read + (row.CacheRead ?? 0),
+      write: v.write + (row.CacheWrite ?? 0),
+    }),
+    { input: 0, output: 0, read: 0, write: 0 }
+  )
+  const balanceLabel = customer ? 'Customer balance' : 'Total customer balance'
   const cards = [
-    { label: 'Factory balance', value: money(funds.available) },
+    {
+      label: isCustomer ? 'Available balance' : balanceLabel,
+      value: money(funds.available),
+    },
     { label: 'Retail usage', value: money(retail) },
     { label: 'Calls', value: formatNumber(calls) },
-    { label: 'Images', value: formatNumber(images) },
+    { label: 'Input tokens', value: formatNumber(totals.input) },
+    { label: 'Output tokens', value: formatNumber(totals.output) },
+    { label: 'Cache read tokens', value: formatNumber(totals.read) },
+    { label: 'Cache creation tokens', value: formatNumber(totals.write) },
+    ...(images > 0
+      ? [{ label: 'Generated images', value: formatNumber(images) }]
+      : []),
   ]
-  if (!factory)
+  if (!isCustomer) {
     cards.push({ label: 'Customers', value: formatNumber(rank.length) })
-  if (financial)
+  }
+  if (financial) {
     cards.push(
       { label: 'Available procurement', value: money(a.Available) },
       { label: 'Allocated', value: money(funds.allocated) },
@@ -110,9 +147,10 @@ export function Reports(props: PanelProps) {
       { label: 'Fees', value: money(fees) },
       { label: 'Refunds', value: money(returned) }
     )
+  }
   return (
     <>
-      {factory && (
+      {isCustomer && (
         <div className='space-y-2'>
           <h2 className='text-xl font-medium'>{a.Brand.Name || a.Name}</h2>
           <p>{a.Brand.Slogan}</p>
@@ -133,7 +171,7 @@ export function Reports(props: PanelProps) {
         </div>
       )}
       <div className='flex flex-wrap items-center gap-2 print:hidden'>
-        {!factory && !props.customer && (
+        {!isCustomer && !props.customer && (
           <NativeSelect
             aria-label={t('Customer')}
             value={customer}
@@ -166,58 +204,17 @@ export function Reports(props: PanelProps) {
         <Button
           variant='outline'
           onClick={() => {
-            setFrom(day(today).slice(0, 7) + '-01')
+            setFrom(`${day(today).slice(0, 7)}-01`)
             setTo(day(today))
           }}
         >
           {t('This month')}
         </Button>
-        {factory && (
+        {isCustomer && (
           <Button variant='outline' onClick={() => window.print()}>
             {t('Print / Save PDF')}
           </Button>
         )}
-        {role === 'owner' && (
-          <Button
-            onClick={() =>
-              edit({ title: 'Add factory', action: { Op: 'customer' } })
-            }
-          >
-            {t('Add factory')}
-          </Button>
-        )}
-        {current?.Enabled && finance && (
-          <Button
-            onClick={() =>
-              edit({
-                title: 'Record receipt',
-                action: {
-                  Op: 'receipt',
-                  Customer: current.ID,
-                  Rate: current.Rate,
-                },
-              })
-            }
-          >
-            {t('Record receipt')}
-          </Button>
-        )}
-        {current?.Enabled &&
-          (role === 'owner' ||
-            role === 'support' ||
-            data.actor.Permissions?.includes('keys')) && (
-            <Button
-              variant='outline'
-              onClick={() =>
-                edit({
-                  title: 'Issue key',
-                  action: { Op: 'issue', Customer: current.ID },
-                })
-              }
-            >
-              {t('Issue key')}
-            </Button>
-          )}
         <Button
           variant='outline'
           onClick={() => {
@@ -227,16 +224,6 @@ export function Reports(props: PanelProps) {
         >
           {t('Today')}
         </Button>
-        {finance && !data.actor.Scope?.length && (
-          <Button
-            variant='outline'
-            onClick={() =>
-              edit({ title: 'Request procurement', action: { Op: 'procure' } })
-            }
-          >
-            {t('Request procurement')}
-          </Button>
-        )}
       </div>
       <p className='hidden print:block'>
         {from} — {to} UTC{offset >= 0 ? '+' : ''}
@@ -252,14 +239,16 @@ export function Reports(props: PanelProps) {
           </div>
         ))}
       </div>
-      <Statement
-        offset={offset}
-        orders={orders}
-        daily={daily}
-        from={from}
-        to={to}
-        financial={financial}
-      />
+      {!overview && (
+        <Statement
+          offset={offset}
+          orders={orders}
+          daily={daily}
+          from={from}
+          to={to}
+          financial={financial}
+        />
+      )}
       {role === 'platform' && (
         <p className='text-muted-foreground text-sm'>
           {t(
@@ -267,7 +256,7 @@ export function Reports(props: PanelProps) {
           )}
         </p>
       )}
-      {financial && (
+      {financial && (overview || props.customer) && (
         <div role='status' className='bg-muted rounded-lg p-4'>
           {a.Available <= a.Threshold && (
             <p className='text-destructive'>{t('Low procurement balance')}</p>
@@ -306,10 +295,10 @@ export function Reports(props: PanelProps) {
             ))}
         </div>
       )}
-      {!factory && (
+      {!isCustomer && (
         <Grid
           title='Customer ranking'
-          columns={['Customer', 'Retail usage', 'Factory balance']}
+          columns={['Customer', 'Retail usage', 'Customer balance']}
           rows={rank.map(({ c, total }) => ({
             id: c.ID,
             actions: role !== 'platform' && (
@@ -325,52 +314,68 @@ export function Reports(props: PanelProps) {
           }))}
         />
       )}
-      <Grid
-        title='Usage by model'
-        exportable
-        columns={[
-          'Model',
-          'Calls',
-          'Images',
-          'Retail usage',
-          ...(financial ? ['Cost', 'Realized gross profit'] : []),
-        ]}
-        rows={Array.from(byModel, ([model, u]) => ({
-          id: model,
-          cells: [
-            model,
-            formatNumber(u.calls),
-            formatNumber(u.images),
-            money(u.retail),
-            ...(financial ? [money(u.cost), money(u.retail - u.cost)] : []),
-          ],
-        }))}
-      />
-      <Grid
-        title='Daily usage'
-        exportable
-        columns={[
-          'Date',
-          'Customer',
-          'Model',
-          'Calls',
-          'Images',
-          'Retail usage',
-          ...(financial ? ['Cost', 'Realized gross profit'] : []),
-        ]}
-        rows={usage.map((u) => ({
-          id: u.Day + u.Customer + u.Model,
-          cells: [
-            u.Day,
-            a.Customers[u.Customer]?.Name || '',
-            u.Model,
-            formatNumber(u.Calls),
-            formatNumber(u.Images),
-            money(u.Retail),
-            ...(financial ? [money(u.Cost), money(u.Retail - u.Cost)] : []),
-          ],
-        }))}
-      />
+      {!overview && (
+        <>
+          <Grid
+            title='Usage by model'
+            exportable
+            columns={[
+              'Model',
+              'Calls',
+              'Input tokens',
+              'Output tokens',
+              'Cache tokens',
+              ...(images > 0 ? ['Generated images'] : []),
+              'Retail usage',
+              ...(financial ? ['Cost', 'Realized gross profit'] : []),
+            ]}
+            rows={Array.from(byModel, ([model, u]) => ({
+              id: model,
+              cells: [
+                model,
+                formatNumber(u.calls),
+                formatNumber(u.input),
+                formatNumber(u.output),
+                formatNumber(u.cache),
+                ...(images > 0 ? [formatNumber(u.images)] : []),
+                money(u.retail),
+                ...(financial ? [money(u.cost), money(u.retail - u.cost)] : []),
+              ],
+            }))}
+          />
+          <Grid
+            title='Daily usage'
+            exportable
+            columns={[
+              'Date',
+              'Customer',
+              'Model',
+              'Calls',
+              'Input tokens',
+              'Output tokens',
+              'Cache tokens',
+              ...(images > 0 ? ['Generated images'] : []),
+              'Retail usage',
+              ...(financial ? ['Cost', 'Realized gross profit'] : []),
+            ]}
+            rows={usage.map((u) => ({
+              id: u.Day + u.Customer + u.Model,
+              cells: [
+                u.Day,
+                a.Customers[u.Customer]?.Name || '',
+                u.Model,
+                formatNumber(u.Calls),
+                formatNumber(u.InputTokens ?? 0),
+                formatNumber(u.OutputTokens ?? 0),
+                formatNumber((u.CacheRead ?? 0) + (u.CacheWrite ?? 0)),
+                ...(images > 0 ? [formatNumber(u.Images)] : []),
+                money(u.Retail),
+                ...(financial ? [money(u.Cost), money(u.Retail - u.Cost)] : []),
+              ],
+            }))}
+          />
+        </>
+      )}
     </>
   )
 }

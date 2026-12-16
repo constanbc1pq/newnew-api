@@ -32,7 +32,7 @@ const policy = [
 ]
 const customer = ['Contact', 'Note', 'Rate', 'SelfKeys', ...limits]
 const fields: Record<string, string[]> = {
-  agency: ['UserID', 'Name', ...policy],
+  agency: ['UserID', 'Name', ...policy, 'DefaultRate'],
   saveTemplate: policy.filter((key) => key !== 'Contact'),
   policy,
   customer: ['Name', ...customer],
@@ -45,6 +45,7 @@ const fields: Record<string, string[]> = {
   invitation: ['Expires', 'Reusable'],
   staffPolicy: ['Role', 'Scope', 'Permissions'],
   staff: ['Role', 'Expires', 'Scope', 'Permissions'],
+  credit: ['Method', 'Amount', 'Note'],
   receipt: [
     'Currency',
     'OriginalAmount',
@@ -57,7 +58,14 @@ const fields: Record<string, string[]> = {
   ],
   procure: ['Amount', 'Method', 'Reference', 'Note'],
   procureOnline: ['Amount'],
-  proof: ['Amount', 'Method', 'Reference', 'Note'],
+  proof: [
+    'Currency',
+    'OriginalAmount',
+    'Exchange',
+    'Method',
+    'Reference',
+    'Note',
+  ],
   checkout: ['Amount'],
   procurementReturn: ['Amount', 'Reference', 'Note'],
   recover: ['Amount', 'Note'],
@@ -65,7 +73,7 @@ const fields: Record<string, string[]> = {
   paymentReview: ['Reference', 'Note'],
   resolve: ['Amount', 'Note'],
   merchant: ['Mode', 'Secret', 'Webhook'],
-  offline: ['Offline'],
+  offline: ['Offline', 'Method', 'Currency', 'Exchange'],
   brand: [
     'Name',
     'Logo',
@@ -90,6 +98,7 @@ export const labels: Record<string, string> = {
   Plan: 'Wholesale plan',
   Group: 'Channel group',
   Rate: 'Price multiplier',
+  DefaultRate: 'Suggested retail multiplier',
   Rates: 'Model multipliers (model=rate)',
   Threshold: 'Low balance threshold (USD)',
   CustomerLimit: 'Customer limit',
@@ -134,7 +143,19 @@ export const options: Record<string, string[]> = {
   State: ['active', 'paused', 'frozen', 'terminated'],
   Role: ['sales', 'support', 'finance'],
   Mode: ['off', 'test', 'live'],
-  Currency: ['USD', 'CNY'],
+  Currency: [
+    'USD',
+    'CNY',
+    'EUR',
+    'GBP',
+    'JPY',
+    'HKD',
+    'SGD',
+    'AUD',
+    'CAD',
+    'TWD',
+    'KRW',
+  ],
   AllowPayments: ['no', 'yes'],
   AllowBrand: ['no', 'yes'],
   SelfKeys: ['yes', 'no'],
@@ -159,12 +180,19 @@ export function initialFields(edit: Edit, a?: Agency): Fields {
       : {}),
     Rate: '1',
     MaxConcurrent: '1',
-    Method: 'Bank transfer',
+    Method: '',
+    DefaultRate: '1',
     Exchange: '1',
     PaidAt: formatTimestampForInput(now),
   }
+  if (edit.action.Op === 'credit') defaults.Method = 'gift'
+  if (['receipt', 'proof'].includes(edit.action.Op)) {
+    defaults.Method = a?.CollectionMethod || ''
+    defaults.Currency = a?.CollectionCurrency || 'USD'
+    defaults.Exchange = String((a?.CollectionExchange || 1000000) / 1000000)
+  }
   if (edit.action.Op === 'customer') {
-    defaults.Rate = String((a?.DefaultRate || 20000) / 10000)
+    defaults.Rate = String((a?.DefaultRate || 10000) / 10000)
   }
   if (['invitation', 'staff'].includes(edit.action.Op)) {
     defaults.Expires = formatTimestampForInput(now + 86400)
@@ -197,7 +225,7 @@ export function ceilRatio(amount: number, scale: number, rate: number) {
 }
 export function quote(values: Fields, rate: number) {
   const original = fixed(values.OriginalAmount)
-  const exchange = values.Currency === 'CNY' ? fixed(values.Exchange) : 1000000
+  const exchange = values.Currency !== 'USD' ? fixed(values.Exchange) : 1000000
   const retail = ceilRatio(original, 1000000, exchange)
   return { retail, cost: ceilRatio(retail, 10000, rate), exchange }
 }
@@ -240,6 +268,7 @@ function fieldValue(key: string, value: string) {
     case 'Fee':
     case 'Exchange':
       return fixed(value || '0')
+    case 'DefaultRate':
     case 'Rate':
       return fixed(value, 4)
     case 'Expires':
@@ -281,8 +310,21 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
   }
   if (action.Op === 'brand') action.Brand = patch
   else Object.assign(action, patch)
-  if (action.Op === 'receipt') {
-    const preview = quote(values, Number(action.Rate))
+  if (action.Op === 'credit' && (!action.Note || !action.Amount)) {
+    throw new Error('Invalid input')
+  }
+  if (
+    action.Op === 'offline' &&
+    values.Currency !== 'USD' &&
+    !action.Exchange
+  ) {
+    throw new Error('Invalid amount or precision')
+  }
+  if (action.Op === 'receipt' || action.Op === 'proof') {
+    const preview = quote(
+      values,
+      action.Op === 'proof' ? 10000 : Number(action.Rate)
+    )
     action.Amount = preview.retail
     action.Exchange = preview.exchange
   }
@@ -354,6 +396,12 @@ export function policyError(v: Fields) {
   }
   const validRate = (s: string) =>
     /^\d+(\.\d{1,4})?$/.test(s) && Number(s) > 0 && Number(s) <= 100
+  if (
+    v.DefaultRate !== undefined &&
+    (!validRate(v.DefaultRate) || Number(v.DefaultRate) < 1)
+  ) {
+    return invalid('DefaultRate')
+  }
   if (!validRate(v.Rate)) {
     return invalid('Rate', 'Enter a multiplier from 0.0001 to 100')
   }

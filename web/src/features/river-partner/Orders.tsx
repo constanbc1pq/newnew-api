@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/button'
+
 import { CopyButton } from '@/components/copy-button'
+import { Button } from '@/components/ui/button'
 import { formatTimestamp } from '@/lib/format'
-import type { PanelProps, Order } from './types'
+
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
+import type { PanelProps, Order } from './types'
 
 export function Orders(props: PanelProps) {
   const { t } = useTranslation()
@@ -18,7 +20,27 @@ export function Orders(props: PanelProps) {
   const funds = balances(a, actor.Customer)
   const orders = Object.values(a.Orders)
     .filter((o) => !props.customer || o.Customer === props.customer)
-    .filter((o) => !wallet || customer || o.Kind.startsWith('procure'))
+    .filter((o) => {
+      const purchase = o.Kind.startsWith('procure')
+      if (props.section === 'reconciliation') {
+        return (
+          !!o.Exception ||
+          ['review', 'submitting', 'awaiting_refund', 'received'].includes(
+            o.Status
+          )
+        )
+      }
+      if (platform || (wallet && !customer)) return purchase
+      if (purchase || !o.Customer) return false
+      if (props.section === 'transfers') {
+        return (
+          ['receipt', 'proof', 'credit', 'refund', 'reversal'].includes(
+            o.Kind
+          ) || o.Status === 'received'
+        )
+      }
+      return true
+    })
     .sort((l, r) => r.Created - l.Created)
   const actions = (o: Order) => {
     const base = { Customer: o.Customer, Original: o.ID }
@@ -72,7 +94,7 @@ export function Orders(props: PanelProps) {
       {wallet && (
         <section className='space-y-3 rounded-xl border p-5'>
           <h2 className='text-muted-foreground text-sm'>
-            {customer ? t('Factory balance') : t('Available procurement')}
+            {customer ? t('Available balance') : t('Available procurement')}
           </h2>
           <div className='text-3xl font-semibold tabular-nums'>
             {money(customer ? funds.available : a.Available)}
@@ -169,7 +191,11 @@ export function Orders(props: PanelProps) {
         </section>
       )}
       <Grid
-        title='Orders'
+        title={
+          customer || props.section === 'transfers'
+            ? 'Top-up history'
+            : 'Orders'
+        }
         exportable
         columns={[
           'Time',
@@ -191,18 +217,18 @@ export function Orders(props: PanelProps) {
             formatTimestamp(o.PaidAt || o.Created),
             o.ID,
             a.Customers[o.Customer]?.Name || a.Name,
-            t(o.Kind),
+            t(o.Kind === 'credit' ? o.Method : o.Kind),
             money(o.Amount),
             money(o.Refunded),
             o.Original,
-            o.Method,
+            ['credit', 'reversal'].includes(o.Kind) ? '—' : o.Method,
             t(o.Status),
             ...(customer
               ? []
               : [
                   o.Reference,
                   o.Note || o.Exception,
-                  o.Currency ? o.OriginalAmount / 1e6 + ' ' + o.Currency : '',
+                  o.Currency ? `${o.OriginalAmount / 1e6} ${o.Currency}` : '',
                   money(o.Fee),
                 ]),
           ],
@@ -213,10 +239,24 @@ export function Orders(props: PanelProps) {
   )
 }
 
+function auditAction(kind: string) {
+  if (kind === 'attachFactory') return 'attachCustomer'
+  if (kind === 'credit') return 'Non-cash credit'
+  return kind
+}
 export function Transactions(props: PanelProps) {
   const { data, a } = props
   const { t } = useTranslation()
   const admin = data.actor.Role === 'platform'
+  const records = (data.events ?? []).filter(
+    (e) =>
+      (!props.customer || props.customer === e.Customer) &&
+      (props.section === 'audit'
+        ? e.Kind !== 'usage'
+        : e.Kind === 'review' || !!e.Order || e.Kind === 'usage')
+  )
+  const audit = props.section === 'audit'
+  const showImages = records.some((e) => e.Images > 0)
   const financial = admin || ['owner', 'finance'].includes(data.actor.Role)
   return (
     <>
@@ -259,7 +299,7 @@ export function Transactions(props: PanelProps) {
         />
       )}
       <Grid
-        title='Usage and audit trail'
+        title={audit ? 'Operation log' : 'Reconciliation ledger'}
         exportable
         columns={[
           'Time',
@@ -267,10 +307,8 @@ export function Transactions(props: PanelProps) {
           'Type',
           'Customer',
           'Key',
-          'Model',
-          'Input tokens',
-          'Output tokens',
-          'Images',
+          ...(!audit ? ['Model', 'Input tokens', 'Output tokens'] : []),
+          ...(showImages ? ['Images'] : []),
           'Retail usage',
           ...(financial ? ['Cost', 'Order ID', 'Price version'] : []),
           ...(admin ? ['User ID', 'Token ID'] : []),
@@ -278,39 +316,30 @@ export function Transactions(props: PanelProps) {
           'Operator',
           'Notes',
         ]}
-        rows={(data.events ?? [])
-          .filter(
-            (e) =>
-              (!props.customer || props.customer === e.Customer) &&
-              (props.section !== 'usage' || e.Kind === 'usage') &&
-              (props.section !== 'audit' || e.Kind !== 'usage')
-          )
-          .map((e, i) => ({
-            id: e.ID + i,
-            cells: [
-              formatTimestamp(e.Time),
-              e.ID,
-              t(e.Kind),
-              a.Customers[e.Customer]?.Name || '',
-              a.Keys[e.Key]?.Name || e.Key,
-              e.Model,
-              e.InputTokens,
-              e.OutputTokens,
-              e.Images,
-              money(e.Retail),
-              ...(financial
-                ? [
-                    money(e.Cost),
-                    e.Order || e.Parts?.map((p) => p.Order).join(', ') || '',
-                    e.PriceVersion || '',
-                  ]
-                : []),
-              ...(admin ? [e.UserID || '', e.TokenID || ''] : []),
-              t(e.Status || 'Unknown'),
-              e.Actor,
-              e.Note,
-            ],
-          }))}
+        rows={records.map((e, i) => ({
+          id: e.ID + i,
+          cells: [
+            formatTimestamp(e.Time),
+            e.ID,
+            t(auditAction(e.Kind)),
+            a.Customers[e.Customer]?.Name || '',
+            a.Keys[e.Key]?.Name || e.Key,
+            ...(!audit ? [e.Model, e.InputTokens, e.OutputTokens] : []),
+            ...(showImages ? [e.Images] : []),
+            money(e.Retail),
+            ...(financial
+              ? [
+                  money(e.Cost),
+                  e.Order || e.Parts?.map((p) => p.Order).join(', ') || '',
+                  e.PriceVersion || '',
+                ]
+              : []),
+            ...(admin ? [e.UserID || '', e.TokenID || ''] : []),
+            t(e.Status || 'Unknown'),
+            e.Actor,
+            e.Note,
+          ],
+        }))}
       />
     </>
   )

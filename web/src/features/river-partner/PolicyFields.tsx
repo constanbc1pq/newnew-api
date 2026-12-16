@@ -224,6 +224,19 @@ export function PolicyFields(props: Props) {
           'Independent payments allow the reseller to connect Stripe for customer payments.'
         )}
       </p>
+      {op === 'agency' && (
+        <label className='grid gap-2 text-sm'>
+          {t('Suggested retail multiplier')}
+          <Input
+            type='number'
+            step='0.0001'
+            min={1}
+            max={100}
+            value={v.DefaultRate || ''}
+            onChange={(e) => set('DefaultRate', e.target.value)}
+          />
+        </label>
+      )}
       <Limits key={v.TemplateID || 'custom'} values={v} set={set} />
       <div className='grid gap-2'>
         <label htmlFor='agency-collection'>

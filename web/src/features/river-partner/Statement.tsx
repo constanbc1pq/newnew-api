@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid } from 'recharts'
+
 import {
   ChartContainer,
   ChartTooltip,
@@ -7,6 +8,7 @@ import {
   ChartLegend,
   ChartLegendContent,
 } from '@/components/ui/chart'
+
 import { money } from './lib/balances'
 import type { Order, View } from './types'
 
@@ -26,7 +28,7 @@ type Point = {
   profit: number
 }
 
-export function statement(props: Input) {
+function statement(props: Input) {
   const dayOf = (stamp: number) =>
     new Date((stamp + props.offset * 60) * 1000).toISOString().slice(0, 10)
   let opening = 0,
@@ -56,7 +58,12 @@ export function statement(props: Input) {
       if (day < props.from) opening += o.Amount
       else if (day <= props.to) added += o.Amount
     }
-    if (o.Kind === 'refund' && o.FromBalance) {
+    if (o.Kind === 'credit' && o.AllocatedAt) {
+      const day = dayOf(o.AllocatedAt)
+      if (day < props.from) opening += o.Amount
+      else if (day <= props.to) added += o.Amount
+    }
+    if (['refund', 'reversal'].includes(o.Kind) && o.FromBalance) {
       const day = dayOf(o.RecoveredAt || o.Created)
       if (day < props.from) opening -= o.Amount
       else if (day <= props.to) recovered += o.Amount
@@ -77,7 +84,7 @@ export function statement(props: Input) {
     added,
     recovered,
     closing: opening + added - recovered - usage,
-    rows: Array.from(rows.values()).sort((a, b) => a.day.localeCompare(b.day)),
+    rows: [...rows.values()].sort((a, b) => a.day.localeCompare(b.day)),
   }
 }
 export function Statement(props: Input) {

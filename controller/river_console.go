@@ -61,7 +61,7 @@ func RiverConsole(c *gin.Context) {
 		common.ApiSuccess(c, gin.H{"actor": gin.H{"Role": "direct"}})
 		return
 	}
-	cmd := service.RiverCommand{UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
+	cmd := service.RiverCommand{IncludeRoute: x.Op == "view" && request.Before == 0, UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
 	switch x.Op {
 	case "catalog", "candidates", "saveTemplate", "archiveTemplate", "agency", "policy":
 		if !cmd.Admin {
@@ -123,7 +123,7 @@ func RiverConsole(c *gin.Context) {
 		defer release()
 		if x.Op == "accept" {
 			target, err := model.GetUserById(uid, false)
-			if err != nil || target.Role != common.RoleCommonUser || target.Status != common.UserStatusEnabled || target.Group == model.RiverFactoryGroup || !model.RiverDirectAccount(uid) {
+			if err != nil || target.Role != common.RoleCommonUser || target.Status != common.UserStatusEnabled || model.IsRiverCustomerGroup(target.Group) || !model.RiverDirectAccount(uid) {
 				common.ApiErrorT(c, "Access denied")
 				return
 			}
@@ -135,7 +135,7 @@ func RiverConsole(c *gin.Context) {
 			return
 		}
 		target, err := model.GetUserById(x.UserID, false)
-		if err != nil || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || target.Group == model.RiverFactoryGroup {
+		if err != nil || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || model.IsRiverCustomerGroup(target.Group) {
 			common.ApiErrorT(c, "Access denied")
 			return
 		}
@@ -155,7 +155,7 @@ func RiverConsole(c *gin.Context) {
 	var tokens []*model.Token
 	var keys []string
 	switch x.Op {
-	case "issue", "rotate", "customer", "attachFactory", "approveBinding":
+	case "issue", "rotate", "customer", "attachCustomer", "approveBinding":
 		prepare := cmd
 		prepare.Action = gin.H{"Op": "prepare", "ID": x.ID, "Method": x.Op, "Customer": x.Customer, "UserID": x.UserID}
 		_, ready, err := service.RiverConsole(c.Request.Context(), prepare)
@@ -163,7 +163,7 @@ func RiverConsole(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
-		cmd.FactoryID = ready.Factory
+		cmd.CustomerUserID = ready.CustomerUserID
 		if x.Op == "issue" || x.Op == "rotate" {
 			count := 1
 			if x.Op == "issue" && len(x.Names) > 0 {
@@ -174,9 +174,9 @@ func RiverConsole(c *gin.Context) {
 				return
 			}
 			for range count {
-				token, key, err := model.PrepareRiverToken(ready.Factory)
+				token, key, err := model.PrepareRiverToken(ready.CustomerUserID)
 				if err != nil {
-					common.ApiErrorT(c, "Unable to prepare factory credentials")
+					common.ApiErrorT(c, "Unable to prepare customer credentials")
 					return
 				}
 				cmd.TokenID = token.Id
@@ -187,9 +187,9 @@ func RiverConsole(c *gin.Context) {
 				cmd.Masks = append(cmd.Masks, cmd.Mask)
 			}
 		} else if ready.Ready {
-			cmd.FactoryID, err = model.CreateRiverFactory()
+			cmd.CustomerUserID, err = model.CreateRiverCustomer()
 			if err != nil {
-				common.ApiErrorT(c, "Unable to prepare factory credentials")
+				common.ApiErrorT(c, "Unable to prepare customer credentials")
 				return
 			}
 		}
@@ -252,6 +252,34 @@ func RiverConsole(c *gin.Context) {
 		}
 		common.ApiSuccess(c, gin.H{"actor": gin.H{"Role": "direct", "UserID": session.UserID, "Invitation": riverInviteFingerprint(invitation), "InviteAgency": preview.InviteAgency, "InviteCustomer": preview.InviteCustomer, "InviteRole": preview.InviteRole}})
 		return
+	}
+	if cmd.IncludeRoute && x.Op == "view" {
+		var payload map[string]json.RawMessage
+		if common.Unmarshal(result, &payload) != nil {
+			common.ApiErrorT(c, "Service unavailable")
+			return
+		}
+		if groupData, ok := payload["internalGroup"]; ok {
+			delete(payload, "internalGroup")
+			var group string
+			var agency struct{ Models []string }
+			if common.Unmarshal(groupData, &group) != nil || common.Unmarshal(payload["agency"], &agency) != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
+			}
+			endpoints, err := distributionCapabilities(group, agency.Models)
+			if err != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
+			}
+			payload["endpoints"], err = common.Marshal(endpoints)
+			if err != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
+			}
+			common.ApiSuccess(c, payload)
+			return
+		}
 	}
 	common.ApiSuccess(c, result)
 }
