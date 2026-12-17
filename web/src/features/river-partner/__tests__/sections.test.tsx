@@ -10,6 +10,7 @@ import {
   fieldsFor,
   customerError,
 } from '../lib/actions'
+import { purchaseQuote, walletPayload } from '../lib/wallet'
 import { canOpen, partnerSections } from '../navigation'
 import { Orders } from '../Orders'
 import type { PanelProps } from '../types'
@@ -290,4 +291,60 @@ it('targets the new customer with its real retail rate and limits staff shortcut
       action: { Op: 'invitation', Customer: 'created' },
     })
   )
+})
+
+it('quotes both currencies and rejects unsupported personal transfers', () => {
+  const m = {
+    Currency: 'CNY',
+    Exchange: 7000000,
+    Minimum: 1e6,
+    Threshold: 500e6,
+    Discount: 500,
+    Second: 1000e6,
+    Extra: 1000,
+    Instructions: 'wire',
+    QR: '',
+  }
+  const quote = purchaseQuote({ Currency: 'USD', Amount: '500' }, m)
+  expect(quote).toMatchObject({
+    Amount: 500e6,
+    OriginalAmount: 3325e6,
+    Discount: 25e6,
+  })
+  expect(purchaseQuote({ Currency: 'CNY', Amount: '3500' }, m)).toEqual(quote)
+  expect(
+    purchaseQuote({ Currency: 'USD', Amount: '1000' }, m).OriginalAmount
+  ).toBe(6300e6)
+  expect(() =>
+    walletPayload(
+      { title: '', action: { Op: 'walletTransfer' } },
+      { Amount: '1' },
+      props.data,
+      'test'
+    )
+  ).toThrow()
+  expect(() =>
+    walletPayload(
+      { title: '', action: { Op: 'procure' } },
+      { Amount: '1' },
+      props.data,
+      'test'
+    )
+  ).toThrow()
+})
+it('restricts wallet controls to the selected role', () => {
+  const { rerender } = render(<Orders {...props} section='wallet' />)
+  expect(screen.getByText('Offline purchase').closest('button')?.disabled).toBe(
+    true
+  )
+  expect(screen.queryByText('Grant credit')).toBeNull()
+  rerender(
+    <Orders
+      {...props}
+      section='orders'
+      data={{ ...props.data, actor: { ...props.data.actor, Role: 'platform' } }}
+    />
+  )
+  expect(screen.getByText('Grant credit')).toBeTruthy()
+  expect(screen.queryByText('Offline purchase')).toBeNull()
 })

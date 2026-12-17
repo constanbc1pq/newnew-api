@@ -44,7 +44,23 @@ export type Credential = Limits & {
   IPs: string
   TokenID: number
 }
+export type PurchaseMethod = {
+  Currency: string
+  Instructions: string
+  QR: string
+  Minimum: number
+  Exchange: number
+  Threshold: number
+  Discount: number
+  Second: number
+  Extra: number
+}
 export type Order = {
+  HasProof?: boolean
+  ProofID?: string
+  Unspent?: number
+  Review?: string
+  Discount?: number
   AllocatedAt: number
   RecoveredAt: number
   FromBalance: boolean
@@ -103,6 +119,7 @@ export type Brand = {
   Verified: boolean
 }
 export type Agency = Limits & {
+  PurchaseMethods?: Record<string, PurchaseMethod> | null
   CustomerDefaults?: (Limits & { SelfKeys: boolean }) | null
   RetailRates?: Record<string, number>
   ID: number
@@ -183,6 +200,33 @@ export type Candidate = {
   email: string
 }
 export type View = {
+  onlineEnabled?: boolean
+  personal?: {
+    Personal: number
+    Transferable: number
+    Threshold: number
+    Amount: number
+    Daily: number
+    Auto: boolean
+    Recent?: {
+      Created: number
+      Kind: string
+      Status: string
+      Amount: number
+      Actor: number
+      Reason: string
+      Operation: string
+    }[]
+  }
+  movements?: {
+    Time: number
+    Actor: string
+    Kind: string
+    Order: string
+    Note: string
+    Before: number
+    After: number
+  }[]
   plans?: PolicyTemplate[]
   actor: Actor
   agency?: Agency
@@ -221,6 +265,7 @@ export type Edit = {
   defaults?: Record<string, string>
 }
 export type Result = {
+  image?: string
   customer?: string
   key?: string
   keys?: string[]

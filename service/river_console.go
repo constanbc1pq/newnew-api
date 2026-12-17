@@ -28,6 +28,9 @@ type RiverCommand struct {
 }
 
 type RiverReply struct {
+	WalletOwner                              int
+	WalletStatus                             string
+	AgencyID, WalletAvailable                int64
 	InviteRole, InviteAgency, InviteCustomer string
 	Actor                                    struct {
 		Role   string

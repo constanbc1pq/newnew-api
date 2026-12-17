@@ -22,6 +22,9 @@ type riverPayload struct {
 	Action         json.RawMessage
 }
 type riverAction struct {
+	Note                     string
+	Threshold, Daily         int64
+	Enabled                  bool
 	Group, Search            string
 	Models                   []string
 	Offset                   int
@@ -52,7 +55,7 @@ func RiverConsole(c *gin.Context) {
 	}
 	var request riverPayload
 	var x riverAction
-	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 48<<10))
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 512<<10))
 	if err != nil || common.Unmarshal(raw, &request) != nil || common.Unmarshal(request.Action, &x) != nil || x.Op == "" || x.Op == "prepare" || x.Op == "userDirectory" || x.Op == "accountLinked" || x.Op == "eligibleUsers" || x.Op == "platformPayment" || request.Agency < 0 || request.Before < 0 {
 		common.ApiErrorT(c, "Invalid input")
 		return
@@ -107,6 +110,10 @@ func RiverConsole(c *gin.Context) {
 		if err != nil || middleware.RequireSecurityProof(c, service.VerificationOperation{Scope: service.VerificationScopeRiverWrite, Context: context}) == nil {
 			return
 		}
+	}
+	if x.Op == "walletTransfer" || x.Op == "walletAuto" || x.Op == "walletAuthorize" {
+		riverWalletAction(c, cmd, x)
+		return
 	}
 	if x.Op == "accept" || x.Op == "agency" || x.Op == "migrate" || x.Op == "approveBinding" {
 		uid := x.UserID
@@ -194,7 +201,7 @@ func RiverConsole(c *gin.Context) {
 			}
 		}
 	case "procureOnline":
-		if !isStripeWebhookEnabled() || x.Amount < 500000 || x.Amount%10000 != 0 {
+		if !riverLiveStripe() || x.Amount < 500000 || x.Amount%10000 != 0 {
 			common.ApiErrorT(c, "Invalid input")
 			return
 		}
@@ -262,8 +269,28 @@ func RiverConsole(c *gin.Context) {
 		if groupData, ok := payload["internalGroup"]; ok {
 			delete(payload, "internalGroup")
 			var group string
-			var agency struct{ Models []string }
+			var agency struct {
+				Models []string
+				ID     int64
+			}
 			if common.Unmarshal(groupData, &group) != nil || common.Unmarshal(payload["agency"], &agency) != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
+			}
+			if reply.WalletOwner > 0 && (cmd.Admin || reply.WalletOwner == cmd.UserID) {
+				wallet, err := model.RiverWallet(reply.WalletOwner, agency.ID)
+				if err != nil {
+					common.ApiErrorT(c, "Service unavailable")
+					return
+				}
+				payload["personal"], err = common.Marshal(wallet)
+				if err != nil {
+					common.ApiErrorT(c, "Service unavailable")
+					return
+				}
+			}
+			payload["onlineEnabled"], err = common.Marshal(riverLiveStripe())
+			if err != nil {
 				common.ApiErrorT(c, "Service unavailable")
 				return
 			}

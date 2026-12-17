@@ -7,6 +7,7 @@ import { formatTimestamp } from '@/lib/format'
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
 import type { PanelProps, Order } from './types'
+import { WalletPanel } from './Wallet'
 
 export function Orders(props: PanelProps) {
   const { t } = useTranslation()
@@ -21,7 +22,8 @@ export function Orders(props: PanelProps) {
   const orders = Object.values(a.Orders)
     .filter((o) => !props.customer || o.Customer === props.customer)
     .filter((o) => {
-      const purchase = o.Kind.startsWith('procure')
+      const purchase =
+        o.Kind.startsWith('procure') || o.Kind.startsWith('wallet')
       if (props.section === 'reconciliation') {
         return (
           !!o.Exception ||
@@ -55,9 +57,27 @@ export function Orders(props: PanelProps) {
     )
     return (
       <>
+        {o.Kind === 'procure' &&
+          o.HasProof &&
+          button('walletProof', 'Payment receipt')}
+        {o.Kind === 'procure' &&
+          ['pending', 'supplement'].includes(o.Status) && (
+            <>
+              {platform &&
+                o.Status === 'pending' &&
+                button('walletEvidence', 'Request more information')}
+              {platform && button('walletReject', 'Reject')}
+              {finance &&
+                o.Status === 'supplement' &&
+                button('walletResubmit', 'Resubmit payment details')}
+              {finance && button('walletCancel', 'Cancel request')}
+            </>
+          )}
         {platform &&
           o.Kind.startsWith('procure') &&
           o.Status === 'paid' &&
+          !!o.Unspent &&
+          (!o.Discount || o.Amount === o.Unspent) &&
           button('procurementReturn', 'Record procurement refund')}
         {platform &&
           o.Kind === 'procure' &&
@@ -91,6 +111,11 @@ export function Orders(props: PanelProps) {
   }
   return (
     <>
+      {platform && props.section === 'orders' && (
+        <section className='rounded-xl border p-5'>
+          <WalletPanel {...props} />
+        </section>
+      )}
       {wallet && (
         <section className='space-y-3 rounded-xl border p-5'>
           <h2 className='text-muted-foreground text-sm'>
@@ -113,7 +138,7 @@ export function Orders(props: PanelProps) {
                 </CopyButton>
               )}
               <div className='flex flex-wrap gap-2'>
-                {a.ActiveMode && (
+                {a.ActiveMode === 'live' && (
                   <Button
                     onClick={() =>
                       edit({
@@ -161,31 +186,7 @@ export function Orders(props: PanelProps) {
                 {t('Allocated')} {money(funds.allocated)} ·{' '}
                 {t('Pending checkout')} {money(funds.pending)}
               </p>
-              {!actor.Scope?.length && (
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    onClick={() =>
-                      edit({
-                        title: 'Request procurement',
-                        action: { Op: 'procure' },
-                      })
-                    }
-                  >
-                    {t('Request procurement')}
-                  </Button>
-                  <Button
-                    variant='outline'
-                    onClick={() =>
-                      edit({
-                        title: 'Purchase with Stripe',
-                        action: { Op: 'procureOnline' },
-                      })
-                    }
-                  >
-                    {t('Purchase with Stripe')}
-                  </Button>
-                </div>
-              )}
+              {!actor.Scope?.length && finance && <WalletPanel {...props} />}
             </>
           )}
         </section>
@@ -227,7 +228,13 @@ export function Orders(props: PanelProps) {
               ? []
               : [
                   o.Reference,
-                  o.Note || o.Exception,
+                  [
+                    o.Note || o.Exception,
+                    o.Review,
+                    o.Discount ? `${t('Discount')} ${money(o.Discount)}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
                   o.Currency ? `${o.OriginalAmount / 1e6} ${o.Currency}` : '',
                   money(o.Fee),
                 ]),

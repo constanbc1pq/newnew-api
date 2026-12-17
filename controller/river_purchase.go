@@ -13,8 +13,12 @@ import (
 	"strings"
 )
 
+func riverLiveStripe() bool {
+	return isStripeWebhookEnabled() && (strings.HasPrefix(setting.StripeApiSecret, "sk_live_") || strings.HasPrefix(setting.StripeApiSecret, "rk_live_"))
+}
+
 func riverPurchaseLink(c *gin.Context, id int64, x riverAction) {
-	if id <= 0 || x.Amount < 500000 || x.Amount > 1000000000000 || x.Amount%10000 != 0 || !isStripeWebhookEnabled() {
+	if id <= 0 || x.Amount < 500000 || x.Amount > 1000000000000 || x.Amount%10000 != 0 || !riverLiveStripe() {
 		common.ApiErrorT(c, "Invalid input")
 		return
 	}
@@ -51,7 +55,7 @@ func handleRiverProcurement(c *gin.Context, event stripe.Event) bool {
 		return false
 	}
 	parts := strings.Split(ref, ":")
-	if len(parts) != 3 || event.ID == "" || event.Livemode != strings.Contains(setting.StripeApiSecret, "_live_") {
+	if len(parts) != 3 || event.ID == "" || !event.Livemode || !riverLiveStripe() {
 		c.Status(http.StatusBadRequest)
 		return true
 	}

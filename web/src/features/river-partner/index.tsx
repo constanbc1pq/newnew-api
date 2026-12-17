@@ -402,7 +402,22 @@ export function RiverWorkspace(props: Props) {
                           {t('Select')}
                         </Button>
                         {['overview', 'list'].includes(props.section) && (
-                          <UsageLink agency={item.ID} />
+                          <>
+                            <UsageLink agency={item.ID} />
+                            <Button
+                              size='sm'
+                              variant='outline'
+                              render={
+                                <Link
+                                  to='/dashboard/resellers/$page'
+                                  params={{ page: 'orders' }}
+                                  search={{ agency: item.ID }}
+                                />
+                              }
+                            >
+                              {t('Procurement wallet')}
+                            </Button>
+                          </>
                         )}
                       </>
                     ),

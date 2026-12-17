@@ -343,7 +343,7 @@ func migrateDB() error {
 		&Channel{},
 		&Token{},
 		&User{},
-		&RiverCustomerGuard{},
+		&RiverCustomerGuard{}, &RiverAllowance{}, &RiverTransfer{},
 		&UserSession{},
 		&AuthFlow{},
 		&ExternalIdentityClaim{},

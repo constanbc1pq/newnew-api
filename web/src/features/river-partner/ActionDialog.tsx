@@ -40,8 +40,10 @@ import {
   type Fields,
 } from './lib/actions'
 import { balances, money } from './lib/balances'
+import { usesWallet, walletDefaults, walletPayload } from './lib/wallet'
 import { PolicyFields } from './PolicyFields'
 import type { Catalog, Edit, Result, View } from './types'
+import { WalletFields } from './Wallet'
 
 type Props = {
   edit: Edit
@@ -185,9 +187,12 @@ export function ActionDialog(props: Props) {
   const [result, setResult] = useState<Result>()
   const a = props.view.agency
   const edit = props.edit
+  const wallet = usesWallet(edit.action.Op)
   const form = useForm<Fields>({
     resolver: zodResolver(inputSchema),
-    defaultValues: initialFields(edit, a),
+    defaultValues: wallet
+      ? walletDefaults(edit, props.view)
+      : initialFields(edit, a),
   })
   const fields = fieldsFor(edit.action)
   const values = useWatch({ control: form.control })
@@ -218,7 +223,9 @@ export function ActionDialog(props: Props) {
     retry: false,
     gcTime: 0,
     mutationFn: async (input: Fields) => {
-      const action = buildAction(edit, input, id)
+      const action = wallet
+        ? walletPayload(edit, input, props.view, id)
+        : buildAction(edit, input, id)
       const payload = JSON.stringify({
         Agency: selectedAgency?.ID ?? 0,
         Action: action,
@@ -243,13 +250,22 @@ export function ActionDialog(props: Props) {
         return
       }
       if (
+        response.image ||
         response.key ||
         response.invitation ||
         (edit.action.Op === 'customer' && response.customer)
       ) {
         setResult(response)
       } else {
-        if (edit.action.Op === 'accept') {
+        if (edit.action.Op === 'walletTransfer' && response.status !== 'paid') {
+          toast.warning(
+            t(
+              response.status === 'returned'
+                ? 'Transfer returned'
+                : 'Transfer pending. Do not submit again.'
+            )
+          )
+        } else if (edit.action.Op === 'accept') {
           toast.success(t('Invitation submitted'))
         } else {
           toast.success(
@@ -277,6 +293,23 @@ export function ActionDialog(props: Props) {
         next={props.next}
         close={props.close}
       />
+    )
+  }
+  if (result?.image) {
+    return (
+      <Dialog
+        open
+        title={t('Payment receipt')}
+        description={String(edit.action.Original)}
+        onOpenChange={(open) => {
+          if (!open) props.close()
+        }}
+      >
+        <img
+          alt={t('Payment receipt')}
+          src={`data:image/jpeg;base64,${result.image}`}
+        />
+      </Dialog>
     )
   }
   if (result) {
@@ -322,6 +355,14 @@ export function ActionDialog(props: Props) {
           return
         }
       }
+      if (wallet) {
+        try {
+          walletPayload(edit, data, props.view, id)
+        } catch (err) {
+          report(err instanceof Error ? err.message : 'Invalid input')
+          return
+        }
+      }
       mutation.mutate(data)
     },
     () => toast.error(t('Invalid input'))
@@ -343,7 +384,8 @@ export function ActionDialog(props: Props) {
     .join(' · ')
   return (
     <>
-      {!fields.length ? (
+      {(!fields.length && !wallet) ||
+      ['walletCancel', 'walletProof'].includes(edit.action.Op) ? (
         <ConfirmDialog
           open={open}
           onOpenChange={onOpenChange}
@@ -412,7 +454,18 @@ export function ActionDialog(props: Props) {
                 }}
               />
             )}
-            {customerForm && problem && (
+            {wallet && (
+              <WalletFields
+                edit={edit}
+                v={form.getValues()}
+                view={props.view}
+                set={(key, value) => {
+                  form.setValue(key, value)
+                  report('')
+                }}
+              />
+            )}
+            {(wallet || customerForm) && problem && (
               <p
                 className='text-destructive col-span-full text-sm'
                 role='alert'
@@ -422,6 +475,7 @@ export function ActionDialog(props: Props) {
             )}
             {!policy &&
               !customerForm &&
+              !wallet &&
               fields.map((k) => {
                 const creditKind = edit.action.Op === 'credit' && k === 'Method'
                 const label = t(creditKind ? 'Credit type' : (labels[k] ?? k))
@@ -510,6 +564,7 @@ export function ActionDialog(props: Props) {
               type='submit'
               disabled={
                 mutation.isPending ||
+                !!values.Upload ||
                 (customerForm && !a) ||
                 (policy && (!catalog.data?.routes.length || catalog.isError))
               }

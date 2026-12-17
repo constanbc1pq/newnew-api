@@ -100,4 +100,29 @@ func TestRiverUserDirectoryAndProtection(t *testing.T) {
 	require.True(t, ok)
 	defer release()
 	require.Contains(t, performManageUserRequest(t, `{"id":1,"action":"disable"}`).Body.String(), "Conflicting operation")
+
+	for i := 0; i < 2; i++ {
+		require.NoError(t, db.AutoMigrate(&model.RiverAllowance{}, &model.RiverTransfer{}))
+	}
+	require.NoError(t, db.Model(&model.User{}).Where("id=?", 2).UpdateColumn("quota", 5000000).Error)
+	request := model.RiverTransfer{Operation: "transfer-1", Kind: "walletTransfer", Agency: 5, Actor: 2, Owner: 2, Amount: 2000000}
+	_, errWallet := model.ApplyRiverWallet(request)
+	require.Error(t, errWallet)
+	_, errWallet = model.ApplyRiverWallet(model.RiverTransfer{Operation: "grant-123", Kind: "walletAuthorize", Agency: 5, Actor: 99, Owner: 2, Amount: 4000000, Source: "wire-123", Reason: "Verified"})
+	require.NoError(t, errWallet)
+	transfer, errWallet := model.ApplyRiverWallet(request)
+	require.NoError(t, errWallet)
+	_, errWallet = model.ApplyRiverWallet(request)
+	require.NoError(t, errWallet)
+	wallet, errWallet := model.RiverWallet(2, 5)
+	require.NoError(t, errWallet)
+	require.EqualValues(t, 8000000, wallet.Personal)
+	require.EqualValues(t, 2000000, wallet.Transferable)
+	require.NoError(t, model.FinishRiverTransfer(transfer, "returned"))
+	require.NoError(t, model.FinishRiverTransfer(transfer, "returned"))
+	require.Error(t, model.FinishRiverTransfer(transfer, "paid"))
+	wallet, errWallet = model.RiverWallet(2, 5)
+	require.NoError(t, errWallet)
+	require.EqualValues(t, 10000000, wallet.Personal)
+	require.EqualValues(t, 4000000, wallet.Transferable)
 }

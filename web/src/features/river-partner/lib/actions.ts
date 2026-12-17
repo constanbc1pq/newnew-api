@@ -9,7 +9,8 @@ export const inputSchema = z
   .record(z.string(), z.string())
   .superRefine((data, ctx) => {
     for (const [key, value] of Object.entries(data)) {
-      if (value.length > (key === 'Models' || key === 'Rates' ? 48000 : 2000)) {
+      const limit = key === 'Models' || key === 'Rates' ? 48000 : 2000
+      if (value.length > (key === 'Proof' ? 420000 : limit)) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'Invalid input' })
       }
     }

@@ -194,6 +194,7 @@ func main() {
 
 	// 设置路由
 	service.StartRiverOutbox()
+	service.StartRiverWallet()
 	router.SetRouter(server, router.WebAssets{
 		BuildFS:   buildFS,
 		IndexPage: indexPage,
