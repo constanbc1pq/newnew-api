@@ -96,7 +96,7 @@ export function PlaygroundInput({
     <div className='grid shrink-0 gap-4 px-1 md:pb-4'>
       <PromptInput
         className='relative'
-        groupClassName='bg-background/95 dark:bg-background/80 border-border/70 shadow-none ring-1 ring-foreground/5 rounded-xl overflow-hidden transition-[border-color,box-shadow] duration-160 focus-within:border-primary/45 focus-within:ring-primary/15 '
+        groupClassName='bg-background/95 dark:bg-background/80 has-disabled:bg-background/95 dark:has-disabled:bg-background/80 has-disabled:opacity-100 border-border/70 shadow-none ring-1 ring-foreground/5 rounded-xl overflow-hidden transition-[border-color,box-shadow] duration-160 focus-within:border-primary/45 focus-within:ring-primary/15 '
         onSubmit={handleSubmit}
       >
         <PromptInputTextarea
