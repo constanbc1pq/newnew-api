@@ -1,16 +1,111 @@
 import { Link } from '@tanstack/react-router'
+import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
 import { Statement } from './Statement'
 import type { PanelProps } from './types'
+
+function CustomerOverview({ agency }: { agency: PanelProps['a'] }) {
+  const { t, i18n } = useTranslation()
+  const brand = agency.Brand
+  const rates = Object.entries(agency.RetailRates ?? {})
+  const decimal = new Intl.NumberFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    { maximumFractionDigits: 8 }
+  )
+  const details = [
+    [t('Contact'), brand.Contact?.trim()],
+    [t('Home'), brand.Home?.trim()],
+    [t('Help'), brand.Help?.trim()],
+    [t('Terms'), brand.Terms?.trim()],
+  ].filter(([, value]) => value)
+
+  return (
+    <section aria-label={t('Reseller')} className='@container min-w-0'>
+      <Card
+        data-card-hover='false'
+        className='gap-0 rounded-xl border py-0 ring-0'
+      >
+        <div
+          className={cn(
+            'grid min-w-0 items-center gap-4 p-4',
+            rates.length > 0 &&
+              '@min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]'
+          )}
+        >
+          <div className='flex min-w-0 items-center gap-3'>
+            <IconBadge tone='primary' size='lg'>
+              <Building2 />
+            </IconBadge>
+            <div className='min-w-0 space-y-1'>
+              <p className='text-muted-foreground text-xs'>{t('Reseller')}</p>
+              <h2 className='text-base leading-tight font-semibold wrap-anywhere'>
+                {brand.Name?.trim() || agency.Name}
+              </h2>
+              {brand.Slogan?.trim() && (
+                <p className='text-muted-foreground text-xs wrap-anywhere'>
+                  {brand.Slogan.trim()}
+                </p>
+              )}
+            </div>
+          </div>
+          {rates.length > 0 && (
+            <div className='min-w-0 space-y-2 border-t pt-4 @min-[42rem]:border-s @min-[42rem]:border-t-0 @min-[42rem]:ps-5 @min-[42rem]:pt-0'>
+              <h3 className='text-muted-foreground text-xs'>
+                {t('Retail multipliers for new credit')}
+              </h3>
+              <ul
+                aria-label={t('Retail multipliers for new credit')}
+                className='flex flex-wrap gap-2'
+              >
+                {rates.map(([model, rate]) => (
+                  <li key={model} className='max-w-full min-w-0'>
+                    <Badge
+                      variant='secondary'
+                      className='h-auto max-w-full gap-2 px-2.5 py-1.5 whitespace-normal'
+                    >
+                      <span className='min-w-0 font-mono wrap-anywhere'>
+                        {model}
+                      </span>
+                      <span className='text-primary border-border shrink-0 border-s ps-2 font-semibold tabular-nums'>
+                        {decimal.format(rate / 100_000_000)}×
+                      </span>
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        {details.length > 0 && (
+          <dl className='flex flex-wrap gap-x-6 gap-y-2 border-t px-4 py-3 text-xs'>
+            {details.map(([label, value]) => (
+              <div className='flex min-w-0 gap-2' key={label}>
+                <dt className='text-muted-foreground shrink-0'>{label}</dt>
+                <dd className='min-w-0 wrap-anywhere whitespace-pre-line'>
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </Card>
+    </section>
+  )
+}
 
 export function Reports(props: PanelProps) {
   const { t } = useTranslation()
@@ -150,26 +245,7 @@ export function Reports(props: PanelProps) {
   }
   return (
     <>
-      {isCustomer && (
-        <div className='space-y-2'>
-          <h2 className='text-xl font-medium'>{a.Brand.Name || a.Name}</h2>
-          <p>{a.Brand.Slogan}</p>
-          <p>{a.Brand.Home}</p>
-          <p>
-            {t('Contact')} · {a.Brand.Contact}
-          </p>
-          <p>{a.Brand.Help}</p>
-          <p>{a.Brand.Terms}</p>
-          <p>{t('Retail multipliers for new credit')}</p>
-          <ul className='flex flex-wrap gap-3'>
-            {Object.entries(a.RetailRates ?? {}).map(([model, rate]) => (
-              <li key={model}>
-                {model} · {rate / 100000000}×
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {isCustomer && <CustomerOverview agency={a} />}
       <div className='flex flex-wrap items-center gap-2 print:hidden'>
         {!isCustomer && !props.customer && (
           <NativeSelect

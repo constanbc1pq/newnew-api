@@ -27,6 +27,7 @@ import { topUpEdit, topUpQuote, topUpPayload } from '../lib/top-up'
 import { purchaseQuote, walletPayload } from '../lib/wallet'
 import { canOpen, partnerSections } from '../navigation'
 import { Orders } from '../Orders'
+import { Reports } from '../Reports'
 import { Settings } from '../Settings'
 import { TopUpFields } from '../TopUpFields'
 import type { PanelProps } from '../types'
@@ -86,6 +87,71 @@ const props: PanelProps = {
     Models: [],
   },
 }
+const customerOverview: PanelProps = {
+  ...props,
+  section: 'overview',
+  data: {
+    ...props.data,
+    actor: { ...props.data.actor, Role: 'customer', Customer: 'client' },
+  },
+}
+
+it('groups each model with its exact multiplier and omits blank reseller details', () => {
+  const longModel = `model-${'x'.repeat(80)}`
+  const a = {
+    ...props.a,
+    Brand: { ...props.a.Brand, Contact: '  ', Name: '  ' },
+    RetailRates: { standard: 200000000, [longModel]: 125000001 },
+  }
+  render(<Reports {...customerOverview} a={a} />)
+  const panel = within(screen.getByRole('region', { name: 'Reseller' }))
+  expect(panel.getByRole('heading', { name: 'Agency' })).toBeVisible()
+  expect(panel.queryByText(/Contact/)).not.toBeInTheDocument()
+  const list = panel.getByRole('list', {
+    name: 'Retail multipliers for new credit',
+  })
+  const items = within(list).getAllByRole('listitem')
+  expect(items).toHaveLength(2)
+  expect(within(items[0]).getByText('standard')).toBeVisible()
+  expect(within(items[0]).getByText('2×')).toBeVisible()
+  expect(within(items[1]).getByText(longModel)).toBeVisible()
+  expect(within(items[1]).getByText('1.25000001×')).toBeVisible()
+})
+
+it('keeps configured brand details and hides the rates section when there are no rates', () => {
+  const Brand = {
+    ...props.a.Brand,
+    Name: 'Custom brand',
+    Slogan: 'Team tools',
+    Contact: 'support@example.org',
+    Home: 'example.org',
+    Help: 'Customer guide',
+    Terms: 'Service agreement',
+  }
+  render(<Reports {...customerOverview} a={{ ...props.a, Brand }} />)
+  const panel = within(screen.getByRole('region', { name: 'Reseller' }))
+  expect(panel.getByRole('heading', { name: Brand.Name })).toBeVisible()
+  for (const text of [
+    Brand.Slogan,
+    Brand.Contact,
+    Brand.Home,
+    Brand.Help,
+    Brand.Terms,
+  ]) {
+    expect(panel.getByText(text)).toBeVisible()
+  }
+  expect(
+    panel.queryByText('Retail multipliers for new credit')
+  ).not.toBeInTheDocument()
+})
+
+it('keeps the customer reseller panel out of the owner overview', () => {
+  render(<Reports {...props} section='overview' />)
+  expect(
+    screen.queryByRole('region', { name: 'Reseller' })
+  ).not.toBeInTheDocument()
+})
+
 it('keeps administration out of the top-up customer selector', () => {
   render(<Customers {...props} />)
   expect(
