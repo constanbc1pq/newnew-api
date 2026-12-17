@@ -42,6 +42,10 @@ const usersSearchSchema = z.object({
         'staff',
         'customer',
         'pending',
+        'inactive',
+        'unconfirmed',
+        'active',
+        'disabled',
       ])
     )
     .optional()

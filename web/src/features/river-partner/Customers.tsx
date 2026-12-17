@@ -10,6 +10,7 @@ import { formatTimestamp } from '@/lib/format'
 import { ConnectionGuide } from './ConnectionGuide'
 import { CustomerSummary } from './CustomerFields'
 import { Grid } from './Grid'
+import { accountLabels } from './lib/account-labels'
 import { initialFields } from './lib/actions'
 import { balances, money, limitDefaults } from './lib/balances'
 import { topUpEdit } from './lib/top-up'
@@ -37,11 +38,15 @@ export function Customers(props: PanelProps) {
     if (c.Transferred) {
       return t('Transferred')
     }
-    return c.Enabled ? t('Enabled') : t('Disabled')
+    return t(
+      accountLabels[
+        data.accountStates?.[c.ID] ?? (c.Enabled ? 'inactive' : 'disabled')
+      ]
+    )
   }
   const customers = Object.values(a.Customers)
     .filter((c) => !props.customer || props.customer === c.ID)
-    .filter((c) => !state || state === String(c.Enabled))
+    .filter((c) => !state || state === data.accountStates?.[c.ID])
   if (topUp) {
     const eligible = customers.filter(
       (c) => c.Enabled && !c.TransferPending && !c.Transferred
@@ -107,7 +112,7 @@ export function Customers(props: PanelProps) {
   }
   const actions = (c: CustomerAccount) => {
     const Customer = c.ID
-    if (c.Transferred) return null
+    if (c.Transferred || data.accountStates?.[c.ID] === 'pending') return null
     if (pricing) {
       return owner ? (
         <Button
@@ -235,18 +240,18 @@ export function Customers(props: PanelProps) {
             {t('Issue key')}
           </Button>
         )}
-        {c.Enabled && canCreate && (
+        {c.Enabled && canCreate && data.accountStates?.[c.ID] !== 'active' && (
           <Button
             size='sm'
             variant='outline'
             onClick={() =>
               edit({
-                title: 'Invite customer',
+                title: 'Reissue activation link',
                 action: { Op: 'invitation', Customer },
               })
             }
           >
-            {t('Invite customer')}
+            {t('Reissue activation link')}
           </Button>
         )}
         {owner && (
@@ -364,10 +369,11 @@ export function Customers(props: PanelProps) {
             onChange={(e) => setState(e.target.value)}
           >
             <NativeSelectOption value=''>{t('All')}</NativeSelectOption>
-            <NativeSelectOption value='true'>{t('Enabled')}</NativeSelectOption>
-            <NativeSelectOption value='false'>
-              {t('Disabled')}
-            </NativeSelectOption>
+            {Object.entries(accountLabels).map(([value, label]) => (
+              <NativeSelectOption key={value} value={value}>
+                {t(label)}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
         )}
       </div>

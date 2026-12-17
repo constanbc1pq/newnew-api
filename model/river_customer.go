@@ -31,7 +31,7 @@ func riverDigest(secret string) string { return fmt.Sprintf("rh2_%x", sha256.Sum
 
 func PrepareRiverToken(uid int) (*Token, string, error) {
 	u, err := GetUserById(uid, false)
-	if err != nil || !IsRiverCustomerGroup(u.Group) || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
+	if err != nil || !RiverTokenOwner(uid, u.Group) || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
 		return nil, "", gorm.ErrRecordNotFound
 	}
 	raw, err := common.GenerateKey()
@@ -103,17 +103,32 @@ func GuardRiverClaim(userID int, operation string) error {
 		if err := lockForUpdate(tx).First(&target, userID).Error; err != nil {
 			return err
 		}
-		if target.Quota != 0 || target.AffQuota != 0 || target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || IsRiverCustomerGroup(target.Group) {
+		if target.Status != common.UserStatusEnabled || target.Role != common.RoleCommonUser || IsRiverCustomerGroup(target.Group) {
 			return gorm.ErrInvalidData
 		}
+		if target.Quota != 0 || target.AffQuota != 0 {
+			return ErrRiverAssets
+		}
 		var count int64
-		if err := tx.Model(&Token{}).Where("user_id = ?", userID).Count(&count).Error; err != nil || count != 0 {
-			return gorm.ErrInvalidData
+		if err := tx.Model(&UserSubscription{}).Where("user_id = ? AND status = ? AND end_time > ?", userID, "active", common.GetTimestamp()).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 0 {
+			return ErrRiverAssets
+		}
+		if err := tx.Model(&Token{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 0 {
+			return ErrRiverAssets
 		}
 		for _, order := range []any{&TopUp{}, &SubscriptionOrder{}} {
 			var count int64
-			if err := tx.Model(order).Where("user_id = ? AND status = ?", userID, common.TopUpStatusPending).Count(&count).Error; err != nil || count > 0 {
-				return gorm.ErrInvalidData
+			if err := tx.Model(order).Where("user_id = ? AND status = ?", userID, common.TopUpStatusPending).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				return ErrRiverAssets
 			}
 		}
 		var guard RiverCustomerGuard
@@ -161,4 +176,57 @@ func (ch *Channel) SupportsDistributionPath(name, path string) bool {
 		return true
 	}
 	return slices.Contains(common.GetEndpointTypesByChannelType(ch.Type, name), endpoint)
+}
+
+var ErrRiverAssets = errors.New("Resolve personal assets before linking")
+
+// Tokens remain distribution-only even after the customer has a login.
+func RiverTokenOwner(uid int, group string) bool {
+	if IsRiverCustomerGroup(group) {
+		return true
+	}
+	var count int64
+	return uid > 0 && DB.Model(&RiverCustomerGuard{}).Where("user_id = ?", uid).Count(&count).Error == nil && count == 1
+}
+
+func ActivateRiverAccount(uid int, username, email, password string, consume func() error) error {
+	hash, err := common.HashAccountPassword(password)
+	if err != nil {
+		return err
+	}
+	var version int64
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var u User
+		if err := lockForUpdate(tx).First(&u, uid).Error; err != nil {
+			return err
+		}
+		if u.Id != uid || uid <= 0 || !IsRiverCustomerGroup(u.Group) || u.Password != "" || u.Email != "" || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
+			return gorm.ErrInvalidData
+		}
+		if err := lockNormalizedEmail(tx, email); err != nil {
+			return err
+		}
+		if err := ensureEmailAvailableWithTx(tx, email, uid); err != nil {
+			return err
+		}
+		if err := tx.Create(&RiverCustomerGuard{UserId: uid, Operation: common.GetUUID()}).Error; err != nil {
+			return err
+		}
+		result := tx.Model(&u).Where("password = '' AND email = ''").Updates(map[string]any{"username": username, "email": email, "password": hash, "display_name": username, "group": "default"})
+		if result.Error != nil || result.RowsAffected != 1 {
+			return gorm.ErrInvalidData
+		}
+		version, err = IncrementUserAuthVersionWithTx(tx, uid)
+		if err != nil {
+			return err
+		}
+		return consume()
+	})
+	if err != nil {
+		return err
+	}
+	if err = publishCommittedUserAuthVersion(uid, version); err != nil {
+		return err
+	}
+	return PublishUserAuthCache(uid)
 }

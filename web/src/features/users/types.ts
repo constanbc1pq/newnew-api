@@ -57,6 +57,8 @@ export const userSchema = z.object({
   river: z
     .object({
       Agency: z.number(),
+      CustomerName: z.string().optional(),
+      AccountState: z.string().optional(),
       Available: z.number().optional(),
       Name: z.string(),
       State: z.string(),

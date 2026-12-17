@@ -291,6 +291,8 @@ export function ActionDialog(props: Props) {
                 : 'Transfer pending. Do not submit again.'
             )
           )
+        } else if (response.status === 'review') {
+          toast.info(t('Association submitted for platform review'))
         } else if (edit.action.Op === 'accept') {
           toast.success(t('Invitation submitted'))
         } else {
@@ -315,6 +317,8 @@ export function ActionDialog(props: Props) {
       <CustomerCreated
         view={props.view}
         Customer={result.customer}
+        invitation={result.invitation}
+        pending={result.status === 'pending'}
         name={form.getValues('Name')}
         next={props.next}
         close={props.close}
@@ -399,6 +403,8 @@ export function ActionDialog(props: Props) {
     if (!next && !mutation.isPending) props.close()
   }
   const description = [
+    props.view.link?.Agency,
+    props.view.link?.Name,
     selectedAgency?.Name,
     edit.action.Plan,
     a?.Customers[String(edit.action.Customer)]?.Name,
@@ -623,15 +629,19 @@ export function ActionDialog(props: Props) {
                 blocked ||
                 !!values.Upload ||
                 (customerForm && !a) ||
+                (values.AccountMode === 'link' && !values.MatchedUser) ||
                 (policy && (!catalog.data?.routes.length || catalog.isError))
               }
               className='col-span-full'
             >
               {receipt && t('Confirm top-up')}
+              {edit.action.Op === 'customer' &&
+                (values.AccountMode === 'link'
+                  ? t('Request association')
+                  : t('Create customer'))}
               {!receipt &&
-                (edit.action.Op === 'customer'
-                  ? t('Create customer')
-                  : t('Review and confirm'))}
+                edit.action.Op !== 'customer' &&
+                t('Review and confirm')}
             </Button>
           </form>
         </Dialog>

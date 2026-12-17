@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -13,11 +15,11 @@ import (
 )
 
 type riverMembership struct {
-	Available         *int64 `json:"Available,omitempty"`
-	UserID            int
-	Agency            int64
-	Role, Name, State string
-	Enabled, Pending  bool
+	Available                                     *int64 `json:"Available,omitempty"`
+	UserID                                        int
+	Agency                                        int64
+	Role, Name, State, CustomerName, AccountState string
+	Enabled, Pending                              bool
 }
 
 type riverUserRow struct {
@@ -75,7 +77,22 @@ func writeUserPage(c *gin.Context, page *common.PageInfo, users []*model.User, t
 	common.ApiSuccess(c, page)
 }
 
+func SearchUsersWithRiver(c *gin.Context) {
+	if !service.RiverEnabled() || c.Query("keyword") == "" || c.Query("role") != "" {
+		SearchUsers(c)
+		return
+	}
+	var status *int
+	if n, err := strconv.Atoi(c.Query("status")); err == nil {
+		status = &n
+	}
+	searchRiverUsers(c, common.GetPageQuery(c), "all", c.Query("keyword"), c.Query("group"), status, model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order")))
+}
+
 func (row riverUserRow) matches(role string) bool {
+	if role == "all" {
+		return true
+	}
 	m := row.River
 	if role == "direct" {
 		return m == nil && !model.IsRiverCustomerGroup(row.Group)
@@ -86,6 +103,8 @@ func (row riverUserRow) matches(role string) bool {
 	switch role {
 	case "staff":
 		return slices.Contains([]string{"sales", "support", "finance"}, m.Role)
+	case "inactive", "active", "unconfirmed", "disabled":
+		return m.AccountState == role || role == "unconfirmed" && m.AccountState == "pending"
 	case "pending":
 		return m.Pending
 	default:
@@ -96,13 +115,17 @@ func (row riverUserRow) matches(role string) bool {
 // Apply the cross-service filter before pagination. Read bounded batches in
 // native sort order and retain only the requested page, never a full export.
 func searchRiverUsers(c *gin.Context, page *common.PageInfo, role, keyword, group string, status *int, sort model.UserSortOptions) {
-	if !service.RiverEnabled() || c.GetInt("role") < common.RoleAdminUser || !slices.Contains([]string{"direct", "owner", "staff", "customer", "pending"}, role) {
+	if !service.RiverEnabled() || c.GetInt("role") < common.RoleAdminUser || !slices.Contains([]string{"direct", "owner", "staff", "customer", "pending", "all", "inactive", "active", "unconfirmed", "disabled"}, role) {
 		common.ApiErrorT(c, "Invalid input")
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 	defer cancel()
 	native := common.RoleCommonUser
+	filter := &native
+	if role == "all" {
+		filter = nil
+	}
 	selected := []riverUserRow{}
 	count := 0
 	const size = 500
@@ -111,7 +134,7 @@ func searchRiverUsers(c *gin.Context, page *common.PageInfo, role, keyword, grou
 			common.ApiErrorT(c, "Service unavailable")
 			return
 		}
-		users, total, err := model.SearchUsers(keyword, group, &native, status, start, size, sort)
+		users, total, err := model.SearchUsers("", group, filter, status, start, size, sort)
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -124,6 +147,15 @@ func searchRiverUsers(c *gin.Context, page *common.PageInfo, role, keyword, grou
 		for _, row := range rows {
 			if !row.matches(role) {
 				continue
+			}
+			if keyword != "" {
+				fields := []string{row.Username, row.DisplayName, row.Email}
+				if row.River != nil {
+					fields = append(fields, row.River.Name, row.River.CustomerName)
+				}
+				if strconv.Itoa(row.Id) != keyword && !slices.ContainsFunc(fields, func(v string) bool { return strings.Contains(strings.ToLower(v), strings.ToLower(keyword)) }) {
+					continue
+				}
 			}
 			if count >= page.GetStartIdx() && len(selected) < page.GetPageSize() {
 				selected = append(selected, row)

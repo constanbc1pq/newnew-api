@@ -21,7 +21,7 @@ type RiverCommand struct {
 	UserID, TokenID         int
 	CustomerUserID          int  `json:"FactoryID"`
 	IncludeRoute            bool `json:",omitempty"`
-	Admin                   bool
+	Admin, Review           bool
 	Agency, Before          int64
 	Fingerprint, Mask, Host string
 	Action                  any

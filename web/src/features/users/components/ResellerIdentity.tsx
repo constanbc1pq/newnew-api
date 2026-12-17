@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { accountLabels } from '@/features/river-partner/lib/account-labels'
+
 import type { User } from '../types'
 
 export function ResellerIdentity({
@@ -17,7 +19,10 @@ export function ResellerIdentity({
     <div className='grid min-w-0 gap-0.5 text-sm'>
       <span>
         {t(titles[m.Role] ?? m.Role)}
-        {!m.Enabled && m.Role !== 'pending' && ` · ${t('Disabled')}`}
+        {!m.AccountState &&
+          !m.Enabled &&
+          m.Role !== 'pending' &&
+          ` · ${t('Disabled')}`}
       </span>
       <span
         className='text-muted-foreground max-w-48 truncate text-xs'
@@ -26,7 +31,11 @@ export function ResellerIdentity({
         {m.Name} · #{m.Agency}
       </span>
       <span className='text-muted-foreground text-xs'>
-        {t(m.State)}
+        {t(
+          m.AccountState
+            ? (accountLabels[m.AccountState] ?? m.AccountState)
+            : m.State
+        )}
         {m.Pending && m.Role !== 'pending' && ` · ${t('Pending approvals')}`}
       </span>
     </div>

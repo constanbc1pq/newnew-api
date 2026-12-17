@@ -18,7 +18,10 @@ export function CustomerBoundary(props: {
   if (identity.isError) {
     return <ErrorState onRetry={() => void identity.refetch()} />
   }
-  if (identity.data?.Invitation && props.section === 'overview') {
+  if (
+    (identity.data?.Invitation || identity.data?.PendingLink) &&
+    props.section === 'overview'
+  ) {
     return (
       <Navigate to='/dashboard/partner/$page' params={{ page: 'overview' }} />
     )

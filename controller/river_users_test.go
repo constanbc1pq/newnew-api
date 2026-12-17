@@ -1,11 +1,15 @@
 package controller
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/go-redis/redis/v8"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -17,7 +21,7 @@ import (
 func TestRiverUserDirectoryAndProtection(t *testing.T) {
 	db := setupManageUserTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Token{}))
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 4; i++ {
 		u := model.User{Id: i, AffCode: fmt.Sprintf("code%d", i), Username: fmt.Sprintf("partner%d", i), Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default"}
 		require.NoError(t, db.Create(&u).Error)
 	}
@@ -33,7 +37,7 @@ func TestRiverUserDirectoryAndProtection(t *testing.T) {
 		}
 		switch {
 		case cmd.Admin && cmd.UserID == 99 && cmd.Action.Op == "userDirectory":
-			fmt.Fprint(w, `{"members":[{"UserID":1,"Role":"owner","Agency":5},{"UserID":2,"Role":"finance","Agency":5},{"UserID":3,"Role":"owner","Agency":6}]}`)
+			fmt.Fprint(w, `{"members":[{"UserID":1,"Role":"owner","Agency":5},{"UserID":2,"Role":"finance","Agency":5},{"UserID":3,"Role":"owner","Agency":6},{"UserID":4,"Role":"customer","Agency":5,"Name":"partner-A","CustomerName":"client-01","AccountState":"inactive"}]}`)
 		case cmd.Action.Op == "accountLinked" && cmd.UserID == 1:
 			fmt.Fprint(w, `{"Linked":true}`)
 		default:
@@ -66,6 +70,16 @@ func TestRiverUserDirectoryAndProtection(t *testing.T) {
 			require.Len(t, reply.Data.Items, 1)
 			require.NotNil(t, reply.Data.Items[0].River)
 		}
+	}
+	for _, query := range []string{"keyword=client-01", "keyword=partner-A&role=inactive"} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("GET", "/api/user/search?"+query, nil)
+		c.Set("role", common.RoleAdminUser)
+		c.Set("id", 99)
+		SearchUsersWithRiver(c)
+		require.Contains(t, w.Body.String(), "client-01")
+		require.NotContains(t, w.Body.String(), "partner1")
 	}
 	for _, action := range []string{"delete", "promote"} {
 		for id := 1; id <= 2; id++ {
@@ -202,4 +216,117 @@ func TestRiverRetailPreviewUsesModelOverrideAndFiltersSelection(t *testing.T) {
 		require.Contains(t, rows[0].Expression, "tier(")
 		require.NotContains(t, w.Body.String(), "internalGroup")
 	}
+}
+
+func TestRiverAccountActivationAndAssets(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.RiverCustomerGuard{}, &model.UserSubscription{}, &model.TopUp{}, &model.SubscriptionOrder{}))
+	uid, err := model.CreateRiverCustomer()
+	require.NoError(t, err)
+	token, _, err := model.PrepareRiverToken(uid)
+	require.NoError(t, err)
+	require.NoError(t, model.ActivateRiverTokens([]*model.Token{token}, 0))
+	activate := func(consume func() error) error {
+		return model.ActivateRiverAccount(uid, "registered", "activation@example.org", common.GetUUID(), consume)
+	}
+	require.Error(t, activate(func() error { return fmt.Errorf("expired") }))
+	require.True(t, model.RiverDirectAccount(uid))
+	require.NoError(t, activate(func() error { return nil }))
+	require.Error(t, activate(func() error { t.Fatal("Duplicate activation reached commit"); return nil }))
+	actual, err := model.GetUserById(uid, false)
+	require.NoError(t, err)
+	require.Equal(t, "registered", actual.Username)
+	require.Equal(t, "activation@example.org", actual.Email)
+	require.False(t, model.RiverDirectAccount(uid))
+	require.True(t, model.RiverTokenOwner(uid, actual.Group))
+	require.NoError(t, db.First(&model.Token{}, "user_id=? AND id=? AND status=?", uid, token.Id, common.TokenStatusEnabled).Error)
+	other := model.User{Username: "another", AffCode: common.GetUUID(), Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Group: "default", Quota: 10}
+	require.NoError(t, db.Create(&other).Error)
+	require.ErrorIs(t, model.GuardRiverClaim(other.Id, common.GetUUID()), model.ErrRiverAssets)
+	require.NoError(t, db.Model(&other).Update("quota", 0).Error)
+	require.NoError(t, model.GuardRiverClaim(other.Id, common.GetUUID()))
+	_, _, err = model.PrepareRiverToken(other.Id)
+	require.NoError(t, err)
+}
+
+func TestRiverEmailCodeSingleUse(t *testing.T) {
+	server := miniredis.RunT(t)
+	original, enabled := common.RDB, common.RedisEnabled
+	common.RDB = redis.NewClient(&redis.Options{Addr: server.Addr()})
+	common.RedisEnabled = true
+	t.Cleanup(func() { common.RDB.Close(); common.RDB, common.RedisEnabled = original, enabled })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/river/activate", nil)
+	invite := common.GetUUID()
+	email := "first@example.org"
+	code := "12345678"
+	key := fmt.Sprintf("river:otp:%x", sha256.Sum256([]byte(invite+"\n"+email)))
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(invite+"\n"+email+"\n"+code)))
+	require.NoError(t, server.Set(key, hash))
+	require.Error(t, riverActivationCode(c, invite, "other@example.org", code, false))
+	require.Error(t, riverActivationCode(c, invite, email, "88888888", false))
+	require.NoError(t, riverActivationCode(c, invite, email, code, false))
+	require.Error(t, riverActivationCode(c, invite, email, code, false))
+	require.NoError(t, server.Set(key, hash))
+	server.SetTTL(key, time.Minute)
+	server.FastForward(2 * time.Minute)
+	require.Error(t, riverActivationCode(c, invite, email, code, false))
+}
+
+func TestRiverActivationHTTP(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.RiverCustomerGuard{}))
+	uid, err := model.CreateRiverCustomer()
+	require.NoError(t, err)
+	redisServer := miniredis.RunT(t)
+	original, enabled := common.RDB, common.RedisEnabled
+	common.RDB = redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
+	common.RedisEnabled = true
+	t.Cleanup(func() { common.RDB.Close(); common.RDB, common.RedisEnabled = original, enabled })
+	invite := strings.Repeat("a", 64)
+	email := "test@example.org"
+	code := "00412349"
+	binding := fmt.Sprintf("%x", sha256.Sum256([]byte(invite+"\n"+email)))
+	key := "river:otp:" + binding
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(invite+"\n"+email+"\n"+code)))
+	require.NoError(t, redisServer.Set(key, hash))
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var cmd struct {
+			Host, Invite, Fingerprint string
+			UID                       int `json:"FactoryID"`
+			Action                    struct{ Op string }
+		}
+		if common.DecodeJson(r.Body, &cmd) != nil || cmd.Host != "portal.invalid" || cmd.Invite != invite || cmd.Fingerprint != binding {
+			w.WriteHeader(400)
+			return
+		}
+		if cmd.Action.Op == "activationInfo" {
+			fmt.Fprintf(w, `{"factory":%d}`, uid)
+			return
+		}
+		if cmd.Action.Op == "activateCustomer" && cmd.UID == uid {
+			fmt.Fprint(w, `{"replayed":true}`)
+			return
+		}
+		w.WriteHeader(403)
+	}))
+	defer backend.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", backend.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("s", 32))
+	body, err := common.Marshal(gin.H{"Step": "activate", "Email": email, "Invite": invite, "Code": code, "Consent": true, "Username": "newclient", "Password": common.GetUUID()})
+	require.NoError(t, err)
+	submit := func(origin string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("POST", "https://portal.invalid/api/river/activate", strings.NewReader(string(body)))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.Header.Set("Origin", origin)
+		c.Request.Header.Set("X-River-Console", "1")
+		RiverActivate(c)
+		return w
+	}
+	require.Equal(t, 403, submit("https://other.invalid").Code)
+	require.Contains(t, submit("https://portal.invalid").Body.String(), `"success":true`)
+	require.NoError(t, redisServer.Set(key, hash))
+	require.Contains(t, submit("https://portal.invalid").Body.String(), `"success":false`)
 }

@@ -3,6 +3,7 @@ package controller
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -70,6 +71,30 @@ func RiverConsole(c *gin.Context) {
 	}
 	cmd := service.RiverCommand{IncludeRoute: x.Op == "view" && request.Before == 0, UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
 	switch x.Op {
+	case "linkLookup", "linkCustomer":
+		key := x.Search
+		if x.Op == "linkCustomer" {
+			key = strconv.Itoa(x.UserID)
+		}
+		target, err := riverLinkTarget(c, cmd, key)
+		if err != nil {
+			common.ApiErrorT(c, "Account unavailable for linking")
+			return
+		}
+		if x.Op == "linkLookup" {
+			name := []rune(target.Username)
+			label := "***"
+			if len(name) > 2 {
+				label = string(name[0]) + "***" + string(name[len(name)-1])
+			}
+			common.ApiSuccess(c, gin.H{"id": target.Id, "label": label})
+			return
+		}
+		if x.UserID != target.Id {
+			common.ApiErrorT(c, "Account unavailable for linking")
+			return
+		}
+		cmd.CustomerUserID = target.Id
 	case "receipt":
 		if x.Currency != "USD" && x.Currency != "CNY" {
 			common.ApiErrorT(c, "Invalid input")
@@ -222,12 +247,36 @@ func RiverConsole(c *gin.Context) {
 			return
 		}
 	}
+	if x.Op == "confirmLink" {
+		if cmd.Admin || x.Customer == "" {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		release := lockRiverUser(c, session.UserID, false)
+		if release == nil {
+			return
+		}
+		defer release()
+		if err := model.GuardRiverClaim(session.UserID, x.ID); err != nil {
+			if !errors.Is(err, model.ErrRiverAssets) {
+				common.ApiErrorT(c, "Account unavailable for linking")
+				return
+			}
+			cmd.Review = true
+		}
+	}
 	if x.Op == "approveBinding" && model.GuardRiverClaim(x.UserID, x.ID) != nil {
 		common.ApiErrorT(c, "Resolve personal assets before linking")
 		return
 	}
 	result, reply, err := service.RiverConsole(c.Request.Context(), cmd)
 	if err != nil {
+		if x.Op == "confirmLink" && !cmd.Review && reply.Error != "" {
+			if releaseErr := model.ReleaseRiverGuard(session.UserID, x.ID); releaseErr != nil {
+				common.ApiErrorT(c, "Unable to release account restrictions")
+				return
+			}
+		}
 		if x.Op == "approveBinding" && reply.Error != "" {
 			if releaseErr := model.ReleaseRiverGuard(x.UserID, x.ID); releaseErr != nil {
 				common.ApiErrorT(c, "Unable to release account restrictions")

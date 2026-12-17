@@ -23,11 +23,11 @@ import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/(auth)/sign-up')({
   component: SignUp,
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { auth } = useAuthStore.getState()
 
     // 如果已经有用户信息，说明已登录，注册页对其无意义，跳转到 dashboard
-    if (auth.user) {
+    if (auth.user && !location.hash.startsWith('activate=')) {
       throw redirect({ to: '/dashboard' })
     }
   },

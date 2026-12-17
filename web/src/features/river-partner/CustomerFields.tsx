@@ -1,6 +1,8 @@
+import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
@@ -8,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 
+import { CustomerAccountChoice } from './CustomerAccount'
 import { modelList, type Fields } from './lib/actions'
 import { topUpEdit } from './lib/top-up'
 import { RetailPreview } from './RetailPreview'
@@ -111,6 +114,7 @@ export function CustomerFields({
   )
   return (
     <>
+      {adding && <CustomerAccountChoice values={v} set={set} />}
       {(adding || op === 'customerProfile') && (
         <>
           <label className='grid gap-1.5 text-sm'>
@@ -296,6 +300,8 @@ export function CustomerFields({
 export function CustomerCreated(props: {
   view: View
   Customer: string
+  pending?: boolean
+  invitation?: string
   name: string
   next: (edit: Edit) => void
   close: () => void
@@ -314,11 +320,43 @@ export function CustomerCreated(props: {
       onOpenChange={(v) => {
         if (!v) props.close()
       }}
-      title={t('Customer created')}
+      title={props.pending ? t('Awaiting confirmation') : t('Customer created')}
       description={account?.Name || props.name}
     >
+      {props.pending && (
+        <div className='grid justify-items-start gap-3 text-sm'>
+          <p>
+            {t(
+              'Ask the user to sign in to RIVER and confirm the association in their console. Only the selected account can accept.'
+            )}
+          </p>
+          <CopyButton
+            value={`${window.location.origin}/dashboard/partner/overview`}
+          >
+            {t('Copy confirmation page')}
+          </CopyButton>
+        </div>
+      )}
+      {props.invitation && (
+        <div className='grid justify-items-center gap-3 text-sm'>
+          <p>
+            {t(
+              'Share this one-time link privately with the customer. It expires in 24 hours. You can top up and issue keys before activation.'
+            )}
+          </p>
+          <QRCodeSVG
+            value={props.invitation}
+            size={156}
+            marginSize={4}
+            title={t('Invitation QR code')}
+          />
+          <CopyButton value={props.invitation}>
+            {t('Copy activation link')}
+          </CopyButton>
+        </div>
+      )}
       <div className='flex flex-wrap gap-2'>
-        {actor.Role === 'owner' && (
+        {!props.pending && actor.Role === 'owner' && (
           <Button
             disabled={!account?.Enabled}
             onClick={() =>
@@ -328,7 +366,7 @@ export function CustomerCreated(props: {
             {t('Top up customer')}
           </Button>
         )}
-        {canIssue && (
+        {!props.pending && canIssue && (
           <Button
             disabled={!account?.Enabled}
             variant='outline'
@@ -342,18 +380,20 @@ export function CustomerCreated(props: {
             {t('Issue key')}
           </Button>
         )}
-        <Button
-          disabled={!account?.Enabled}
-          variant='outline'
-          onClick={() =>
-            props.next({
-              title: 'Invite customer',
-              action: { Op: 'invitation', Customer },
-            })
-          }
-        >
-          {t('Invite to claim account')}
-        </Button>
+        {!props.pending && !props.invitation && (
+          <Button
+            disabled={!account?.Enabled}
+            variant='outline'
+            onClick={() =>
+              props.next({
+                title: 'Invite customer',
+                action: { Op: 'invitation', Customer },
+              })
+            }
+          >
+            {t('Invite to claim account')}
+          </Button>
+        )}
         <Button variant='ghost' onClick={props.close}>
           {t('Done')}
         </Button>

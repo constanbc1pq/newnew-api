@@ -17,24 +17,56 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { AuthLayout } from '../auth-layout'
 import { TermsFooter } from '../components/terms-footer'
+import { CustomerActivation } from './components/customer-activation'
 import { SignUpForm } from './components/sign-up-form'
 
 export function SignUp() {
   const { t } = useTranslation()
   const { status } = useStatus()
 
+  const [activation] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get('activate')
+  )
+  useEffect(() => {
+    if (activation !== null) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search
+      )
+    }
+  }, [activation])
+  const signedIn = useAuthStore((s) => !!s.auth.user)
+  if (activation !== null && signedIn) {
+    return (
+      <AuthLayout>
+        <p role='alert'>
+          {t(
+            'You are already signed in. Open the original activation link in a private window or sign out first.'
+          )}
+        </p>
+        <Link className='underline' to='/dashboard'>
+          {t('Back to console')}
+        </Link>
+      </AuthLayout>
+    )
+  }
   return (
     <AuthLayout>
       <div className='w-full space-y-8'>
         <div className='space-y-2'>
           <h2 className='text-center text-2xl font-semibold tracking-tight sm:text-left'>
-            {t('Create an account')}
+            {activation !== null
+              ? t('Activate customer account')
+              : t('Create an account')}
           </h2>
           <p className='text-muted-foreground text-left text-sm sm:text-base'>
             {t('Already have an account?')}{' '}
@@ -48,7 +80,11 @@ export function SignUp() {
           </p>
         </div>
 
-        <SignUpForm />
+        {activation !== null ? (
+          <CustomerActivation invite={activation} />
+        ) : (
+          <SignUpForm />
+        )}
 
         <TermsFooter
           variant='sign-up'

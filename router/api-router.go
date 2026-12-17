@@ -25,6 +25,7 @@ func SetApiRouter(router *gin.Engine) {
 	{
 		apiRouter.GET("/river/domain-proof", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RiverDomainProof)
 		apiRouter.GET("/river/brand", middleware.DisableCache(), controller.RiverPublicBrand)
+		apiRouter.POST("/river/activate", middleware.CriticalRateLimit(), middleware.DisableCache(), middleware.TurnstileCheck(), controller.RiverActivate)
 		apiRouter.POST("/river/invite", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RiverInvite)
 		apiRouter.POST("/river/console", middleware.UserAuth(), middleware.DisableCache(), controller.RiverConsole)
 		apiRouter.POST("/river/stripe/:agency/:mode", anonymousRequestBodyLimit, controller.RiverStripe)
@@ -161,7 +162,7 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.GET("/", controller.GetAllUsers)
 				adminRoute.GET("/topup", controller.GetAllTopUps)
 				adminRoute.POST("/topup/complete", controller.AdminCompleteTopUp)
-				adminRoute.GET("/search", controller.SearchUsers)
+				adminRoute.GET("/search", controller.SearchUsersWithRiver)
 				adminRoute.GET("/:id/oauth/bindings", controller.GetUserOAuthBindingsByAdmin)
 				adminRoute.DELETE("/:id/oauth/bindings/:provider_id", controller.UnbindCustomOAuthByAdmin)
 				adminRoute.DELETE("/:id/bindings/:binding_type", controller.AdminClearUserBinding)

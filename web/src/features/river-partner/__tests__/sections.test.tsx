@@ -202,6 +202,26 @@ it('starts with managed keys, inherited concurrency and the reseller rate', () =
     Models: [],
   })
 })
+it('sends only the verified ID and customer fields for account linking', () => {
+  const edit = { title: 'Add customer', action: { Op: 'customer' } }
+  const values = {
+    ...initialFields(edit, props.a),
+    Name: 'Client',
+    AccountMode: 'link',
+    MatchedLabel: 'private',
+  }
+  expect(customerError('customer', props.a, values)).toBe(
+    'Find an eligible account first'
+  )
+  const action = buildAction(edit, { ...values, MatchedUser: '23' }, 'id')
+  expect(action).toMatchObject({
+    Op: 'linkCustomer',
+    Name: 'Client',
+    UserID: 23,
+  })
+  expect(action).not.toHaveProperty('MatchedLabel')
+  expect(action).not.toHaveProperty('AccountMode')
+})
 it('updates only the requested customer fields', () => {
   expect(fieldsFor({ Op: 'customerProfile' })).toEqual([
     'Name',
@@ -297,6 +317,16 @@ it('targets the new customer with its real retail rate and limits staff shortcut
   const view = { ...props.data, agency }
   const args = { name: 'New', view, Customer: 'created', next, close: () => {} }
   const { rerender } = render(<CustomerCreated {...args} />)
+  rerender(<CustomerCreated {...args} pending />)
+  expect(screen.getByText('Copy confirmation page')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Issue key' })).toBeNull()
+  rerender(
+    <CustomerCreated
+      {...args}
+      invitation='https://example.org/sign-up#activate=example'
+    />
+  )
+  expect(screen.getByText('Copy activation link')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Top up customer' }))
   expect(next).toHaveBeenCalledWith(
     expect.objectContaining({

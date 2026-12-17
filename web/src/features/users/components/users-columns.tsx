@@ -99,14 +99,17 @@ export function useUsersColumns(): ColumnDef<User>[] {
         header: t('Username'),
         cell: ({ row }) => {
           const username = row.getValue('username') as string
-          const displayName = row.original.display_name
+          const customerName = row.original.river?.CustomerName
+          const displayName = customerName
+            ? username
+            : row.original.display_name
           const remark = row.original.remark
 
           return (
             <div className='flex min-w-[160px] flex-col gap-1'>
               <div className='flex items-center gap-2'>
                 <LongText className='max-w-[140px] text-sm font-normal'>
-                  {username}
+                  {customerName || username}
                 </LongText>
                 {remark && (
                   <Tooltip>
@@ -127,7 +130,7 @@ export function useUsersColumns(): ColumnDef<User>[] {
                   </Tooltip>
                 )}
               </div>
-              {displayName && displayName !== username && (
+              {displayName && (customerName || displayName !== username) && (
                 <div
                   data-table-text='secondary'
                   className='text-muted-foreground max-w-[180px] text-xs font-normal'

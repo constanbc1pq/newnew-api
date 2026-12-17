@@ -100,6 +100,10 @@ export const getUserRoleOptions = (
         { label: t('Reseller'), value: 'owner', icon: Users },
         { label: t('Reseller staff'), value: 'staff', icon: Users },
         { label: t('End customer'), value: 'customer', icon: User },
+        { label: t('Awaiting activation'), value: 'inactive', icon: User },
+        { label: t('Awaiting confirmation'), value: 'unconfirmed', icon: User },
+        { label: t('Activated'), value: 'active', icon: User },
+        { label: t('Disabled customers'), value: 'disabled', icon: User },
         { label: t('Pending approvals'), value: 'pending', icon: User },
       ]
     : [{ label: t('User'), value: String(USER_ROLE.USER), icon: User }]),

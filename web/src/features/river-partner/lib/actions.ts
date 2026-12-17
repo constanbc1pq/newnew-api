@@ -353,6 +353,10 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
   }
   if ('Name' in action && !action.Name) throw new Error('Name is required')
   if ('UserID' in action && !action.UserID) throw new Error('Invalid input')
+  if (action.Op === 'customer' && values.AccountMode === 'link') {
+    action.Op = 'linkCustomer'
+    action.UserID = fixed(values.MatchedUser, 0)
+  }
   return action
 }
 export function isPolicy(op: string) {
@@ -459,6 +463,9 @@ export function validRetailRate(value: string) {
 }
 
 export function customerError(op: string, agency: Agency, v: Fields) {
+  if (op === 'customer' && v.AccountMode === 'link' && !v.MatchedUser) {
+    return 'Find an eligible account first'
+  }
   if (['customer', 'customerProfile'].includes(op) && !v.Name?.trim()) {
     return 'Enter a customer name'
   }

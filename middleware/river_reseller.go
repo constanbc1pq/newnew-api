@@ -83,7 +83,7 @@ func riverNativeTokenAuth(c *gin.Context, raw string) {
 		return
 	}
 	user, err := model.GetUserCache(token.UserId)
-	if err != nil || !model.IsRiverCustomerGroup(user.Group) || user.Status != common.UserStatusEnabled || user.Role != common.RoleCommonUser {
+	if err != nil || !model.RiverTokenOwner(token.UserId, user.Group) || user.Status != common.UserStatusEnabled || user.Role != common.RoleCommonUser {
 		deny()
 		return
 	}

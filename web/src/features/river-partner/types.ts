@@ -1,6 +1,7 @@
 export type Actor = {
   Login?: string
   Invitation?: string
+  PendingLink?: boolean
   InviteAgency?: string
   InviteRole?: string
   InviteCustomer?: string
@@ -200,6 +201,8 @@ export type Candidate = {
   email: string
 }
 export type View = {
+  link?: { Customer: string; Name: string; Agency: string } | null
+  accountStates?: Record<string, string>
   receiptExchange?: number
   onlineEnabled?: boolean
   personal?: {

@@ -201,12 +201,14 @@ export function RiverWorkspace(props: Props) {
   const isCustomer = data.actor.Role === 'customer'
   const direct = data.actor.Role === 'direct'
   const a = data.agency
-  const invite = direct && code && /^[a-f0-9]{64}$/.test(code)
-  if (!invite && direct) return <Navigate to='/dashboard' />
-  if (!invite && !props.customerView && isCustomer) {
+  const link = direct ? data.link : null
+  const invite = direct && !link && code && /^[a-f0-9]{64}$/.test(code)
+  const onboarding = invite || !!link
+  if (!onboarding && direct) return <Navigate to='/dashboard' />
+  if (!onboarding && !props.customerView && isCustomer) {
     return <Navigate to='/wallet' />
   }
-  if (!invite && admin && !props.platform) {
+  if (!onboarding && admin && !props.platform) {
     return (
       <Navigate
         to='/dashboard/resellers/$page'
@@ -217,7 +219,7 @@ export function RiverWorkspace(props: Props) {
     )
   }
   if (
-    !invite &&
+    !onboarding &&
     !(props.customerView && isCustomer) &&
     !canOpen(data.actor, props.section, Boolean(props.platform))
   ) {
@@ -241,6 +243,7 @@ export function RiverWorkspace(props: Props) {
     ? platformSections
     : partnerSections
   let title = sections[props.section] || 'Overview'
+  if (link) title = 'Reseller association request'
   if (invite) title = 'Accept invitation'
   if (isCustomer) {
     title = (
@@ -300,7 +303,7 @@ export function RiverWorkspace(props: Props) {
       </SectionPageLayout.Title>
       <SectionPageLayout.Actions>
         {admin && props.section === 'overview' && <UsageLink agency={agency} />}
-        {['overview', 'reports'].includes(props.section) && !invite && (
+        {['overview', 'reports'].includes(props.section) && !onboarding && (
           <NativeSelect
             aria-label={t('Time zone')}
             value={offset}
@@ -354,6 +357,41 @@ export function RiverWorkspace(props: Props) {
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='min-w-0 space-y-6 pb-10'>
+          {link && (
+            <section className='grid max-w-xl gap-4 rounded-xl border p-5'>
+              <p className='font-semibold'>
+                {link.Agency} · {link.Name}
+              </p>
+              <p className='text-muted-foreground text-sm'>
+                {t(
+                  'Confirm to use this account as an end customer of this reseller. They can manage your reseller balance and keys and view usage. Existing personal assets require platform review.'
+                )}
+              </p>
+              <div className='flex flex-wrap gap-2'>
+                <Button
+                  onClick={() =>
+                    setEdit({
+                      title: 'Confirm association',
+                      action: { Op: 'confirmLink', Customer: link.Customer },
+                    })
+                  }
+                >
+                  {t('Confirm association')}
+                </Button>
+                <Button
+                  variant='outline'
+                  onClick={() =>
+                    setEdit({
+                      title: 'Decline association',
+                      action: { Op: 'declineLink', Customer: link.Customer },
+                    })
+                  }
+                >
+                  {t('Decline association')}
+                </Button>
+              </div>
+            </section>
+          )}
           {invite && (
             <p>
               {identity.data?.InviteAgency} ·{' '}
@@ -548,7 +586,7 @@ export function RiverWorkspace(props: Props) {
                                   title: 'Approve',
                                   action: {
                                     Op:
-                                      r.Kind === 'claim'
+                                      r.Kind === 'claim' || r.Kind === 'review'
                                         ? 'approveBinding'
                                         : 'transfer',
                                     UserID: r.UserID,
