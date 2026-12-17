@@ -11,6 +11,7 @@ import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
 import { useStatus } from '@/hooks/use-status'
 import { api } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
+import { authRequestOptions } from '@/lib/secure-verification'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 export function CustomerActivation({ invite }: { invite: string }) {
@@ -69,9 +70,11 @@ export function CustomerActivation({ invite }: { invite: string }) {
         '/api/river/activate',
         { ...action, Email: email, Invite: invite },
         {
+          // The invitation authorizes this public flow. Never refresh or replay it.
+          ...authRequestOptions,
+          skipAuthRefresh: true,
           headers: { 'X-River-Console': '1' },
           params: { turnstile: turnstile.turnstileToken },
-          singleUseAuthorization: true,
         }
       )
       const reply = requireServerSuccess(data)
