@@ -6,7 +6,8 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import i18next from 'i18next'
 import { it, expect, vi } from 'vitest'
 
 import { useAuthStore } from '@/stores/auth-store'
@@ -96,6 +97,140 @@ const customerOverview: PanelProps = {
   },
 }
 
+const fundedCustomer = {
+  ...customerOverview,
+  a: {
+    ...props.a,
+    Lots: [{ Customer: 'client', Retail: 13698631, Cost: 0 }],
+    Brand: { ...props.a.Brand, Contact: '  ' },
+  },
+  data: { ...customerOverview.data, receiptExchange: 7300000 },
+}
+
+it('shows a dual currency wallet without empty contact text and keeps the transfer action', () => {
+  const edit = vi.fn()
+  render(<Orders {...fundedCustomer} section='wallet' edit={edit} />)
+  const panel = within(
+    screen.getByRole('region', { name: 'Available balance' })
+  )
+  expect(panel.getByText('$13.698631')).toBeVisible()
+  expect(panel.getByText('≈ ¥100.00')).toBeVisible()
+  expect(
+    panel.getByText('Current exchange rate: 1 USD = 7.3 CNY')
+  ).toBeVisible()
+  expect(panel.getByRole('heading', { name: 'Agency' })).toHaveClass(
+    'wrap-anywhere'
+  )
+  expect(panel.queryByText('Contact')).toBeNull()
+  expect(
+    panel.getByText('Contact your service provider to top up.')
+  ).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: 'Request transfer' }))
+  expect(edit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: { Op: 'transferRequest', Customer: 'client' },
+    })
+  )
+})
+
+it('keeps configured wallet contact and payment actions on a narrow card', () => {
+  const edit = vi.fn()
+  const contact = 'x'.repeat(90)
+  const a = {
+    ...fundedCustomer.a,
+    Brand: { ...props.a.Brand, Name: 'Provider', Contact: contact },
+    Offline: 'Payment instructions',
+    ActiveMode: 'live',
+  }
+  render(<Orders {...fundedCustomer} section='wallet' a={a} edit={edit} />)
+  expect(screen.getByRole('heading', { name: 'Provider' })).toBeVisible()
+  expect(screen.getByText(contact)).toHaveClass('wrap-anywhere')
+  expect(screen.getByText(a.Offline)).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Copy payment details' })
+  ).toBeEnabled()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Submit transfer reference' })
+  )
+  expect(edit).toHaveBeenCalledWith(
+    expect.objectContaining({ action: { Op: 'proof', Customer: 'client' } })
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Stripe' }))
+  expect(edit).toHaveBeenCalledWith(
+    expect.objectContaining({ action: { Op: 'checkout', Customer: 'client' } })
+  )
+})
+
+it('preserves tiny usage in both currencies in the customer overview and reports', ({
+  onTestFinished,
+}) => {
+  const rect = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 800, 224))
+  onTestFinished(() => {
+    rect.mockRestore()
+  })
+  const daily = [
+    {
+      Day: new Date().toISOString().slice(0, 10),
+      Customer: 'client',
+      Model: 'm',
+      Calls: 1,
+      Retail: 1,
+      Cost: 0,
+      Images: 0,
+    },
+  ]
+  render(
+    <Reports {...fundedCustomer} data={{ ...fundedCustomer.data, daily }} />
+  )
+  expect(screen.getByText('$13.698631')).toBeVisible()
+  expect(screen.getByText('≈ ¥100.00')).toBeVisible()
+  expect(screen.getByText('$0.000001')).toBeVisible()
+  expect(screen.getByText('≈ ¥0.000007')).toBeVisible()
+  expect(screen.getAllByText(/\$0\.000001 ≈ ¥0\.000007/)).toHaveLength(2)
+  expect(screen.getByText(/-\$0\.000001 ≈ -¥0\.000007/)).toBeVisible()
+})
+
+it('keeps exact customer USD when the exchange rate is invalid', () => {
+  render(
+    <Orders
+      {...fundedCustomer}
+      section='wallet'
+      data={{ ...fundedCustomer.data, receiptExchange: 0 }}
+    />
+  )
+  expect(screen.getByText('$13.698631')).toBeVisible()
+  expect(screen.getByText('CNY exchange rate unavailable')).toBeVisible()
+  expect(screen.queryByText(/¥/)).toBeNull()
+})
+
+it('updates the customer wallet currency format as the interface language changes', async () => {
+  const initial = i18next.language
+  render(<Orders {...fundedCustomer} section='wallet' />)
+  try {
+    for (const code of [
+      'zhCN',
+      'zhTW',
+      'en',
+      'fr',
+      'ja',
+      'ru',
+      'vi',
+      'invalid_locale',
+    ]) {
+      await act(() => i18next.changeLanguage(code))
+      const decimalComma = ['fr', 'ru', 'vi'].includes(code)
+      expect(
+        screen.getByText(decimalComma ? /13,698631/ : /13\.698631/)
+      ).toBeVisible()
+      expect(screen.getByText(/≈ .*100[.,]00/)).toBeVisible()
+    }
+  } finally {
+    await act(() => i18next.changeLanguage(initial))
+  }
+})
+
 it('groups each model with its exact multiplier and omits blank reseller details', () => {
   const longModel = `model-${'x'.repeat(80)}`
   const a = {
@@ -166,32 +301,51 @@ it('limits the business audit page to owners and finance', () => {
     canOpen({ ...props.data.actor, Role: 'support' }, 'audit', false)
   ).toBe(false)
 })
-it('excludes procurement orders from sales history', () => {
-  const order = {
-    ID: 'purchase-1',
-    Kind: 'procure',
-    Customer: '',
-    Created: 1700000000,
-    Amount: 1000000,
-    Status: 'paid',
-    Original: '',
-    AllocatedAt: 0,
-    RecoveredAt: 0,
-    FromBalance: false,
-    Currency: 'USD',
-    OriginalAmount: 1000000,
-    Exchange: 1000000,
-    Rate: 10000,
-    Refunded: 0,
-    Fee: 0,
-    PaidAt: 0,
-    Cost: 0,
-    Method: 'bank',
-    Reference: '',
-    Note: '',
-    Mode: '',
-    Exception: '',
+const order = {
+  ID: 'purchase-1',
+  Kind: 'procure',
+  Customer: '',
+  Created: 1700000000,
+  Amount: 1000000,
+  Status: 'paid',
+  Original: '',
+  AllocatedAt: 0,
+  RecoveredAt: 0,
+  FromBalance: false,
+  Currency: 'USD',
+  OriginalAmount: 1000000,
+  Exchange: 1000000,
+  Rate: 10000,
+  Refunded: 0,
+  Fee: 0,
+  PaidAt: 0,
+  Cost: 0,
+  Method: 'bank',
+  Reference: '',
+  Note: '',
+  Mode: '',
+  Exception: '',
+}
+
+it('shows the current CNY equivalent for both amounts in customer top-up history', () => {
+  const sale = {
+    ...order,
+    Kind: 'receipt',
+    Customer: 'client',
+    Refunded: 500000,
   }
+  render(
+    <Orders
+      {...fundedCustomer}
+      section='wallet'
+      a={{ ...fundedCustomer.a, Orders: { sale } }}
+    />
+  )
+  expect(screen.getByText('$1 ≈ ¥7.30')).toBeVisible()
+  expect(screen.getByText('$0.5 ≈ ¥3.65')).toBeVisible()
+})
+
+it('excludes procurement orders from sales history', () => {
   render(
     <Orders
       {...props}

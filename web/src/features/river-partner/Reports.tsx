@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
+import { useCustomerMoney } from './lib/use-customer-money'
 import { Statement } from './Statement'
 import type { PanelProps } from './types'
 
@@ -120,6 +121,12 @@ export function Reports(props: PanelProps) {
   )
   const role = data.actor.Role
   const isCustomer = role === 'customer'
+  const currency = useCustomerMoney(data.receiptExchange)
+  const amount = isCustomer ? currency.text : money
+  const metric = (value: number) =>
+    isCustomer
+      ? { value: currency.usd(value), equivalent: currency.cny(value) }
+      : { value: money(value) }
   const finance = role === 'owner' || role === 'finance'
   const financial = finance || role === 'platform'
   const funds = balances(a, customer)
@@ -216,9 +223,9 @@ export function Reports(props: PanelProps) {
   const cards = [
     {
       label: isCustomer ? 'Available balance' : balanceLabel,
-      value: money(funds.available),
+      ...metric(funds.available),
     },
-    { label: 'Retail usage', value: money(retail) },
+    { label: 'Retail usage', ...metric(retail) },
     { label: 'Calls', value: formatNumber(calls) },
     { label: 'Input tokens', value: formatNumber(totals.input) },
     { label: 'Output tokens', value: formatNumber(totals.output) },
@@ -305,13 +312,24 @@ export function Reports(props: PanelProps) {
         {from} — {to} UTC{offset >= 0 ? '+' : ''}
         {offset / 60}
       </p>
+      {isCustomer && (
+        <p className='text-muted-foreground text-xs'>{currency.rateLabel}</p>
+      )}
       <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
         {cards.map((card) => (
-          <div className='rounded-xl border p-4' key={card.label}>
+          <div
+            className='min-w-0 rounded-xl border p-4 wrap-anywhere'
+            key={card.label}
+          >
             <p className='text-muted-foreground text-xs'>{t(card.label)}</p>
             <p className='mt-2 text-xl font-semibold tabular-nums'>
               {card.value}
             </p>
+            {'equivalent' in card && card.equivalent && (
+              <p className='text-muted-foreground mt-1 text-sm tabular-nums'>
+                ≈ {card.equivalent}
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -323,6 +341,8 @@ export function Reports(props: PanelProps) {
           from={from}
           to={to}
           financial={financial}
+          amount={amount}
+          axisAmount={isCustomer ? currency.usd : money}
         />
       )}
       {role === 'platform' && (
@@ -414,7 +434,7 @@ export function Reports(props: PanelProps) {
                 formatNumber(u.output),
                 formatNumber(u.cache),
                 ...(images > 0 ? [formatNumber(u.images)] : []),
-                money(u.retail),
+                amount(u.retail),
                 ...(financial ? [money(u.cost), money(u.retail - u.cost)] : []),
               ],
             }))}
@@ -445,7 +465,7 @@ export function Reports(props: PanelProps) {
                 formatNumber(u.OutputTokens ?? 0),
                 formatNumber((u.CacheRead ?? 0) + (u.CacheWrite ?? 0)),
                 ...(images > 0 ? [formatNumber(u.Images)] : []),
-                money(u.Retail),
+                amount(u.Retail),
                 ...(financial ? [money(u.Cost), money(u.Retail - u.Cost)] : []),
               ],
             }))}

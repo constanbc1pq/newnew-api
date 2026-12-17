@@ -9,7 +9,6 @@ import {
   ChartLegendContent,
 } from '@/components/ui/chart'
 
-import { money } from './lib/balances'
 import type { Order, View } from './types'
 
 type Input = {
@@ -17,6 +16,8 @@ type Input = {
   from: string
   to: string
   financial: boolean
+  amount: (value: number) => string
+  axisAmount: (value: number) => string
   orders: Order[]
   daily: NonNullable<View['daily']>
 }
@@ -98,23 +99,32 @@ export function Statement(props: Input) {
   }
   return (
     <div className='space-y-3 rounded-xl border p-4'>
-      <p className='text-sm leading-relaxed tabular-nums'>
-        {t('Opening balance')} {money(s.opening)} · {t('Credit added')}{' '}
-        {money(s.added)} · {t('Recovered')} {money(s.recovered)} ·{' '}
-        {t('Closing balance')} {money(s.closing)}
-      </p>
+      <dl className='grid grid-cols-2 gap-4 text-sm tabular-nums lg:grid-cols-4'>
+        {[
+          [t('Opening balance'), props.amount(s.opening)],
+          [t('Credit added'), props.amount(s.added)],
+          [t('Recovered'), props.amount(s.recovered)],
+          [t('Closing balance'), props.amount(s.closing)],
+        ].map(([label, value]) => (
+          <div key={label} className='min-w-0 space-y-1'>
+            <dt className='text-muted-foreground text-xs'>{label}</dt>
+            <dd className='font-medium wrap-anywhere'>{value}</dd>
+          </div>
+        ))}
+      </dl>
       {s.rows.length > 0 && (
         <ChartContainer className='h-56 w-full' config={config}>
           <LineChart data={s.rows}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey='day' tickFormatter={(v: string) => v.slice(5)} />
-            <YAxis tickFormatter={money} width={105} />
+            <YAxis tickFormatter={props.axisAmount} width={105} />
             <ChartTooltip
               content={
                 <ChartTooltipContent
                   formatter={(value, name) => (
                     <span>
-                      {configLabel(String(name))} · {money(Number(value))}
+                      {configLabel(String(name))} ·{' '}
+                      {props.amount(Number(value))}
                     </span>
                   )}
                 />

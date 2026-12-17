@@ -1,12 +1,16 @@
+import { ArrowLeftRight, Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { IconBadge } from '@/components/ui/icon-badge'
 import { formatTimestamp } from '@/lib/format'
 
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
 import { methods } from './lib/top-up'
+import { useCustomerMoney } from './lib/use-customer-money'
 import type { PanelProps, Order } from './types'
 import { WalletPanel } from './Wallet'
 
@@ -20,6 +24,11 @@ export function Orders(props: PanelProps) {
   const refund = actor.Role === 'owner' || actor.Permissions?.includes('refund')
   const wallet = props.section === 'wallet'
   const funds = balances(a, actor.Customer)
+  const currency = useCustomerMoney(data.receiptExchange)
+  const amount = customer && wallet ? currency.text : money
+  const equivalent = currency.cny(funds.available)
+  const contact = a.Brand?.Contact?.trim()
+  const offline = a.Offline?.trim()
   const orders = Object.values(a.Orders)
     .filter((o) => !props.customer || o.Customer === props.customer)
     .filter((o) => {
@@ -117,79 +126,133 @@ export function Orders(props: PanelProps) {
           <WalletPanel {...props} />
         </section>
       )}
-      {wallet && (
-        <section className='space-y-3 rounded-xl border p-5'>
-          <h2 className='text-muted-foreground text-sm'>
-            {customer ? t('Available balance') : t('Available procurement')}
-          </h2>
-          <div className='text-3xl font-semibold tabular-nums'>
-            {money(customer ? funds.available : a.Available)}
-          </div>
-          {customer ? (
-            <div className='space-y-3'>
-              <p>
-                {a.Brand.Name || a.Name} · {a.Brand.Contact}
-              </p>
-              <p className='whitespace-pre-wrap'>
-                {a.Offline || t('Contact your service provider to top up.')}
-              </p>
-              {a.Offline && (
-                <CopyButton size='sm' value={a.Offline}>
-                  {t('Copy payment details')}
-                </CopyButton>
-              )}
-              <div className='flex flex-wrap gap-2'>
-                {a.ActiveMode === 'live' && (
+      {wallet && customer && (
+        <section
+          aria-label={t('Available balance')}
+          className='@container min-w-0'
+        >
+          <Card
+            data-card-hover='false'
+            className='gap-0 rounded-xl border py-0 ring-0'
+          >
+            <div className='grid min-w-0 items-center gap-5 p-5 @min-[40rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
+              <div className='min-w-0 space-y-2'>
+                <div className='flex items-center gap-2'>
+                  <IconBadge tone='primary' size='md'>
+                    <Wallet />
+                  </IconBadge>
+                  <h2 className='text-muted-foreground text-sm'>
+                    {t('Available balance')}
+                  </h2>
+                </div>
+                <div className='space-y-1 wrap-anywhere tabular-nums'>
+                  <p className='text-2xl font-semibold tracking-tight @min-[40rem]:text-3xl'>
+                    {currency.usd(funds.available)}
+                  </p>
+                  {equivalent && (
+                    <p className='text-muted-foreground text-base font-medium'>
+                      ≈ {equivalent}
+                    </p>
+                  )}
+                </div>
+                <p className='text-muted-foreground text-xs wrap-anywhere'>
+                  {currency.rateLabel}
+                </p>
+              </div>
+              <div className='min-w-0 space-y-3 border-t pt-5 @min-[40rem]:border-s @min-[40rem]:border-t-0 @min-[40rem]:ps-5 @min-[40rem]:pt-0'>
+                <div className='space-y-1'>
+                  <p className='text-muted-foreground text-xs'>
+                    {t('Reseller')}
+                  </p>
+                  <h3 className='text-base font-semibold wrap-anywhere'>
+                    {a.Brand.Name?.trim() || a.Name}
+                  </h3>
+                  {contact && (
+                    <p className='text-sm wrap-anywhere whitespace-pre-line'>
+                      <span className='text-muted-foreground me-2'>
+                        {t('Contact')}
+                      </span>
+                      {contact}
+                    </p>
+                  )}
+                </div>
+                <p className='text-muted-foreground text-sm wrap-anywhere whitespace-pre-wrap'>
+                  {offline || t('Contact your service provider to top up.')}
+                </p>
+                <div className='flex flex-wrap gap-2'>
+                  {a.ActiveMode === 'live' && (
+                    <Button
+                      size='sm'
+                      onClick={() =>
+                        edit({
+                          title: 'Online top-up',
+                          action: { Op: 'checkout', Customer: actor.Customer },
+                        })
+                      }
+                    >
+                      Stripe
+                    </Button>
+                  )}
+                  {offline && (
+                    <>
+                      <CopyButton
+                        size='sm'
+                        variant='outline'
+                        aria-label={t('Copy payment details')}
+                        value={offline}
+                      >
+                        {t('Copy payment details')}
+                      </CopyButton>
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        onClick={() =>
+                          edit({
+                            title: 'Submit transfer reference',
+                            action: { Op: 'proof', Customer: actor.Customer },
+                          })
+                        }
+                      >
+                        {t('Submit transfer reference')}
+                      </Button>
+                    </>
+                  )}
                   <Button
-                    onClick={() =>
-                      edit({
-                        title: 'Online top-up',
-                        action: { Op: 'checkout', Customer: actor.Customer },
-                      })
-                    }
-                  >
-                    Stripe
-                  </Button>
-                )}
-                {a.Offline && (
-                  <Button
+                    size='sm'
                     variant='outline'
                     onClick={() =>
                       edit({
-                        title: 'Submit transfer reference',
-                        action: { Op: 'proof', Customer: actor.Customer },
+                        title: 'Request transfer',
+                        action: {
+                          Op: 'transferRequest',
+                          Customer: actor.Customer,
+                        },
                       })
                     }
                   >
-                    {t('Submit transfer reference')}
+                    <ArrowLeftRight aria-hidden='true' />
+                    {t('Request transfer')}
                   </Button>
-                )}
-                <Button
-                  variant='ghost'
-                  onClick={() =>
-                    edit({
-                      title: 'Request transfer',
-                      action: {
-                        Op: 'transferRequest',
-                        Customer: actor.Customer,
-                      },
-                    })
-                  }
-                >
-                  {t('Request transfer')}
-                </Button>
+                </div>
               </div>
             </div>
-          ) : (
-            <>
-              <p className='whitespace-pre-wrap'>{a.ProcurementInstructions}</p>
-              <p>
-                {t('Allocated')} {money(funds.allocated)} ·{' '}
-                {t('Pending checkout')} {money(funds.pending)}
-              </p>
-              {!actor.Scope?.length && finance && <WalletPanel {...props} />}
-            </>
-          )}
+          </Card>
+        </section>
+      )}
+      {wallet && !customer && (
+        <section className='space-y-3 rounded-xl border p-5'>
+          <h2 className='text-muted-foreground text-sm'>
+            {t('Available procurement')}
+          </h2>
+          <div className='text-3xl font-semibold tabular-nums'>
+            {money(a.Available)}
+          </div>
+          <p className='whitespace-pre-wrap'>{a.ProcurementInstructions}</p>
+          <p>
+            {t('Allocated')} {money(funds.allocated)} · {t('Pending checkout')}{' '}
+            {money(funds.pending)}
+          </p>
+          {!actor.Scope?.length && finance && <WalletPanel {...props} />}
         </section>
       )}
       <Grid
@@ -225,8 +288,8 @@ export function Orders(props: PanelProps) {
               o.ID,
               a.Customers[o.Customer]?.Name || a.Name,
               t(o.Kind === 'credit' ? o.Method : o.Kind),
-              money(o.Amount),
-              money(o.Refunded),
+              amount(o.Amount),
+              amount(o.Refunded),
               o.Original,
               ['credit', 'reversal'].includes(o.Kind) ? '—' : label,
               t(o.Status),
