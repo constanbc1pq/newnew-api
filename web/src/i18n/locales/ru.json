@@ -8012,6 +8012,11 @@
     "I have saved my keys": "Ключи сохранены, закрыть",
     "Copy failed. Reveal the key and copy it manually.": "Не удалось скопировать. Покажите ключ и скопируйте его вручную.",
     "Have you saved all your keys?": "Вы сохранили все ключи?",
-    "Close anyway": "Всё равно закрыть"
+    "Close anyway": "Всё равно закрыть",
+    "Billing key": "Ключ для тарификации",
+    "Select an API key": "Выберите ключ API",
+    "No API key available for chat": "Нет доступных ключей API для чата",
+    "Check your API keys and authorized chat models.": "Проверьте ключи API и разрешённые модели чата.",
+    "Chat usage counts toward this key and is charged to your customer balance.": "Расход учитывается по выбранному ключу и списывается с баланса клиента."
   }
 }

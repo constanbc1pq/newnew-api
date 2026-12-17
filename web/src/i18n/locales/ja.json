@@ -8012,6 +8012,11 @@
     "I have saved my keys": "保存してあるので閉じる",
     "Copy failed. Reveal the key and copy it manually.": "コピーできませんでした。キーを表示して手動でコピーしてください。",
     "Have you saved all your keys?": "すべてのキーを保存しましたか？",
-    "Close anyway": "このまま閉じる"
+    "Close anyway": "このまま閉じる",
+    "Billing key": "課金用キー",
+    "Select an API key": "API キーを選択",
+    "No API key available for chat": "チャット用の API キーがありません",
+    "Check your API keys and authorized chat models.": "API キーと利用可能なチャットモデルを確認してください。",
+    "Chat usage counts toward this key and is charged to your customer balance.": "利用量は選択したキーに記録され、料金はお客様の残高から差し引かれます。"
   }
 }

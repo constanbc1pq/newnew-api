@@ -48,7 +48,7 @@ interface PlaygroundInputProps {
   isModelLoading?: boolean
   groups: GroupOption[]
   groupValue: string
-  onGroupChange: (value: string) => void
+  onGroupChange?: (value: string) => void
   hasMessages?: boolean
   onConfigChange: <K extends keyof PlaygroundConfig>(
     key: K,

@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/gin-gonic/gin"
@@ -660,5 +661,109 @@ func TestRiverTokenAuthRestrictsPathsAndModels(t *testing.T) {
 		if tc.want == 200 {
 			assert.Contains(t, w.Body.String(), "image")
 		}
+	}
+}
+
+func TestRiverPlaygroundRequiresOwnedActiveKey(t *testing.T) {
+	setupDashboardAuthMiddlewareTest(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.Token{}, &model.RiverCustomerGuard{}))
+	customer := createMiddlewarePATUser(t, "customer", "fixture-customer")
+	direct := createMiddlewarePATUser(t, "direct", "fixture-direct")
+	require.NoError(t, model.DB.Create(&model.RiverCustomerGuard{UserId: customer.Id, Operation: "claim"}).Error)
+	for i, uid := range []int{customer.Id, direct.Id, customer.Id, customer.Id} {
+		token := model.Token{Id: i + 1, UserId: uid, Key: fmt.Sprintf("fixture-%d", i), Status: common.TokenStatusEnabled, Group: model.RiverCustomerGroup, UnlimitedQuota: true, ExpiredTime: -1}
+		if i == 2 {
+			token.Status = common.TokenStatusDisabled
+		}
+		if i == 3 {
+			token.Group = "default"
+		}
+		require.NoError(t, model.DB.Create(&token).Error)
+	}
+	t.Setenv("RESELLER_OUTBOX", t.TempDir())
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var op struct {
+			Op, Key, Model, Version, Token string
+			Amount                         int64
+			UserID, TokenID                int
+		}
+		if common.DecodeJson(r.Body, &op) != nil || op.Token != "" {
+			w.WriteHeader(400)
+			return
+		}
+		if op.Op == "reserve" || op.Op == "settle" {
+			assert.Equal(t, "policy", op.Key)
+			assert.Equal(t, "chat", op.Model)
+			assert.Equal(t, "v1", op.Version)
+			assert.Positive(t, op.Amount)
+			if op.Op == "reserve" {
+				_, _ = w.Write([]byte(`{"Status":"reserved"}`))
+			} else {
+				_, _ = w.Write([]byte(`{"Status":"settled"}`))
+			}
+			return
+		}
+		if op.Op != "native" || op.UserID != customer.Id || op.TokenID != 1 {
+			t.Error("Unexpected key authorization")
+			w.WriteHeader(403)
+			return
+		}
+		data, _ := common.Marshal(service.RiverIdentity{Agency: 2, Customer: "client", Key: "policy", Version: "v1", Group: "retail", Models: []string{"chat"}, IPs: "192.0.2.0/24"})
+		_, _ = w.Write(data)
+	}))
+	defer remote.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", remote.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("x", 32))
+	for _, tc := range []struct {
+		user            int
+		key             string
+		access, outside bool
+		want            int
+	}{
+		{direct.Id, "", false, false, 204}, {customer.Id, "", false, false, 403},
+		{customer.Id, "1", false, false, 204}, {customer.Id, "2", false, false, 403},
+		{customer.Id, "3", false, false, 403}, {customer.Id, "4", false, false, 403},
+		{customer.Id, "-1", false, false, 403}, {customer.Id, "1", true, false, 403},
+		{customer.Id, "1", false, true, 403}, {direct.Id, "1", false, false, 403},
+	} {
+		engine := gin.New()
+		engine.POST("/pg/chat/completions", func(c *gin.Context) {
+			c.Set("id", tc.user)
+			c.Set("use_access_token", tc.access)
+			if !tc.access {
+				c.Set("session_id", "dashboard")
+				c.Set("auth_version", int64(1))
+				c.Set("session_version", int64(1))
+			}
+		}, RiverPlaygroundAuth(), func(c *gin.Context) {
+			if tc.user == customer.Id {
+				assert.Equal(t, "/v1/chat/completions", c.Request.URL.Path)
+				assert.Empty(t, c.GetHeader("X-River-Playground-Key"))
+				assert.Empty(t, c.GetHeader("Authorization"))
+				assert.Empty(t, c.GetHeader("Cookie"))
+				assert.Equal(t, 1, c.GetInt("token_id"))
+				assert.Equal(t, "retail", c.GetString("group"))
+				assert.Equal(t, "policy", c.MustGet(service.RiverIdentityKey).(service.RiverIdentity).Key)
+				assert.Equal(t, map[string]bool{"chat": true}, c.MustGet("token_model_limit"))
+				info := &relaycommon.RelayInfo{RequestId: "playground", OriginModelName: "chat", RequestURLPath: c.Request.URL.Path}
+				require.Nil(t, service.PreConsumeBilling(c, 100, info))
+				require.NoError(t, service.SettleBilling(c, info, 80))
+			} else {
+				assert.Equal(t, "/pg/chat/completions", c.Request.URL.Path)
+			}
+			c.Status(204)
+		})
+		req := httptest.NewRequest("POST", "/pg/chat/completions", strings.NewReader(`{"group":"other"}`))
+		req.Header.Set("Authorization", "Bearer fixture")
+		req.Header.Set("Cookie", "session=fixture")
+		if tc.outside {
+			req.RemoteAddr = "203.0.113.1:1234"
+		}
+		if tc.key != "" {
+			req.Header.Set("X-River-Playground-Key", tc.key)
+		}
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		require.Equal(t, tc.want, w.Code, "user=%d key=%q", tc.user, tc.key)
 	}
 }

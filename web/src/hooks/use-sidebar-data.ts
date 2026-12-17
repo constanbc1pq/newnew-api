@@ -190,6 +190,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
 
   if (identity.data?.Role !== 'customer') return sidebar
   const routes = new Set([
+    '/playground',
     '/dashboard/overview',
     '/keys',
     '/usage-logs/common',
@@ -199,7 +200,9 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   ])
   return {
     navGroups: sidebar.navGroups
-      .filter((group) => ['general', 'personal'].includes(group.id ?? ''))
+      .filter((group) =>
+        ['chat', 'general', 'personal'].includes(group.id ?? '')
+      )
       .map((group) => ({
         ...group,
         items: group.items.filter(

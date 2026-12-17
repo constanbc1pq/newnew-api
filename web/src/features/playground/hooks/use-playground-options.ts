@@ -51,6 +51,7 @@ import {
 import type { GroupOption, ModelOption, PlaygroundConfig } from '../types'
 
 type UsePlaygroundOptionsParams = {
+  enabled?: boolean
   currentGroup: string
   currentModel: string
   setGroups: (groups: GroupOption[]) => void
@@ -62,6 +63,7 @@ type UsePlaygroundOptionsParams = {
 }
 
 export function usePlaygroundOptions({
+  enabled = true,
   currentGroup,
   currentModel,
   setGroups,
@@ -79,7 +81,7 @@ export function usePlaygroundOptions({
     queryKey: ['playground-models', currentGroup],
     queryFn: async () =>
       requireServerSuccess(await getUserModels(currentGroup)),
-    enabled: currentGroup !== '',
+    enabled: enabled && currentGroup !== '',
   })
 
   const {
@@ -88,11 +90,12 @@ export function usePlaygroundOptions({
     isError: isGroupsError,
   } = useQuery({
     queryKey: ['playground-groups'],
+    enabled,
     queryFn: async () => requireServerSuccess(await getUserGroups()),
   })
 
   useEffect(() => {
-    if (!isModelsError) return
+    if (!enabled || !isModelsError) return
 
     handleServerError(
       modelsError,
@@ -101,10 +104,10 @@ export function usePlaygroundOptions({
         t('Failed to load playground models')
       )
     )
-  }, [isModelsError, modelsError, t])
+  }, [enabled, isModelsError, modelsError, t])
 
   useEffect(() => {
-    if (!isGroupsError) return
+    if (!enabled || !isGroupsError) return
 
     handleServerError(
       groupsError,
@@ -113,10 +116,10 @@ export function usePlaygroundOptions({
         t('Failed to load playground groups')
       )
     )
-  }, [isGroupsError, groupsError, t])
+  }, [enabled, isGroupsError, groupsError, t])
 
   useEffect(() => {
-    if (!modelsData) return
+    if (!enabled || !modelsData) return
 
     setModels(modelsData)
     const fallback = getModelFallback(modelsData, currentModel)
@@ -129,10 +132,10 @@ export function usePlaygroundOptions({
     if (shouldClearModelForGroup(modelsData, currentModel)) {
       updateConfig('model', '')
     }
-  }, [modelsData, currentModel, setModels, updateConfig])
+  }, [enabled, modelsData, currentModel, setModels, updateConfig])
 
   useEffect(() => {
-    if (!groupsData) return
+    if (!enabled || !groupsData) return
 
     setGroups(groupsData)
     const fallback = getGroupFallback(groupsData, currentGroup)
@@ -140,7 +143,7 @@ export function usePlaygroundOptions({
     if (fallback) {
       updateConfig('group', fallback)
     }
-  }, [groupsData, currentGroup, setGroups, updateConfig])
+  }, [enabled, groupsData, currentGroup, setGroups, updateConfig])
 
   return {
     isLoadingModels,

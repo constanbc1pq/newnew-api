@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,6 +29,11 @@ func Playground(c *gin.Context) {
 	useAccessToken := c.GetBool("use_access_token")
 	if useAccessToken {
 		newAPIError = types.NewError(errors.New(i18n.T(c, i18n.MsgRelayAccessTokenUnsupported)), types.ErrorCodeAccessDenied, types.ErrOptionWithSkipRetry())
+		return
+	}
+
+	if _, ok := c.Get(service.RiverIdentityKey); ok {
+		Relay(c, types.RelayFormatOpenAI)
 		return
 	}
 

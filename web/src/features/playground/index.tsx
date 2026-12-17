@@ -16,8 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+import { useRiverIdentity } from '@/features/river-partner/api'
+
 import { PlaygroundChat } from './components/chat/playground-chat'
 import { PlaygroundInput } from './components/input/playground-input'
+import { CustomerKeys, type CustomerSelection } from './customer-keys'
 import {
   useChatHandler,
   usePlaygroundConversation,
@@ -26,12 +31,27 @@ import {
 } from './hooks'
 
 export function Playground() {
+  const identity = useRiverIdentity()
+  if (identity.isLoading) return <LoadingState />
+  if (identity.isError) {
+    return <ErrorState onRetry={() => void identity.refetch()} />
+  }
+  const actor = identity.data
+  if (actor?.Role !== 'customer') return <PlaygroundSession />
+  return (
+    <CustomerKeys key={actor.UserID} actor={actor}>
+      {(selection) => <PlaygroundSession customer={selection} />}
+    </CustomerKeys>
+  )
+}
+
+function PlaygroundSession({ customer }: { customer?: CustomerSelection }) {
   const {
-    config,
+    config: savedConfig,
     parameterEnabled,
     messages,
     isLoadingMessages,
-    models,
+    models: directModels,
     groups,
     updateMessages,
     setModels,
@@ -41,9 +61,21 @@ export function Playground() {
     clearMessages,
   } = usePlaygroundState()
 
+  const models = customer?.models ?? directModels
+  const config = customer
+    ? {
+        ...savedConfig,
+        group: '',
+        model:
+          models.find((m) => m.value === savedConfig.model)?.value ??
+          models[0]?.value ??
+          '',
+      }
+    : savedConfig
   const { sendChat, stopGeneration, isGenerating } = useChatHandler({
     config,
     parameterEnabled,
+    tokenId: customer?.tokenId,
     onMessageUpdate: updateMessages,
   })
 
@@ -67,6 +99,7 @@ export function Playground() {
   }
 
   const { isLoadingModels } = usePlaygroundOptions({
+    enabled: !customer,
     currentGroup: config.group,
     currentModel: config.model,
     setGroups,
@@ -76,6 +109,7 @@ export function Playground() {
 
   return (
     <div className='relative flex size-full min-h-0 flex-col overflow-hidden'>
+      {customer?.picker(isGenerating)}
       {/* Full-width scroll container: scrolling works even over side whitespace */}
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
         <PlaygroundChat
@@ -104,7 +138,9 @@ export function Playground() {
           isModelLoading={isLoadingModels}
           modelValue={config.model}
           models={models}
-          onGroupChange={(value) => updateConfig('group', value)}
+          onGroupChange={
+            customer ? undefined : (value) => updateConfig('group', value)
+          }
           onConfigChange={updateConfig}
           onClearMessages={handleClearMessages}
           onModelChange={(value) => updateConfig('model', value)}

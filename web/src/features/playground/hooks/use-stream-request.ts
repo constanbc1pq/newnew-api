@@ -21,6 +21,7 @@ import { SSE } from 'sse.js'
 
 import { getFreshAuthHeaders } from '@/lib/api'
 
+import { playgroundHeaders } from '../api'
 import { API_ENDPOINTS, ERROR_MESSAGES } from '../constants'
 import {
   getStreamReadyStateError,
@@ -72,7 +73,8 @@ export function createStreamRequestController(
 
   const send = async (
     payload: ChatCompletionRequest,
-    callbacks: StreamRequestCallbacks
+    callbacks: StreamRequestCallbacks,
+    tokenId?: number
   ) => {
     const requestGeneration = generation + 1
     generation = requestGeneration
@@ -95,7 +97,10 @@ export function createStreamRequestController(
     }
     if (generation !== requestGeneration) return
 
-    const nextSource = runtime.createSource(payload, headers)
+    const nextSource = runtime.createSource(payload, {
+      ...headers,
+      ...playgroundHeaders(tokenId),
+    })
     source = nextSource
     runtime.setStreaming(true)
     let completed = false
@@ -183,7 +188,7 @@ export function createStreamRequestController(
 /**
  * Hook for handling streaming chat completion requests
  */
-export function useStreamRequest() {
+export function useStreamRequest(tokenId?: number) {
   const [isStreaming, setIsStreaming] = useState(false)
   const controllerRef = useRef<ReturnType<
     typeof createStreamRequestController
@@ -208,12 +213,16 @@ export function useStreamRequest() {
       onComplete: () => void,
       onError: (error: string, errorCode?: string) => void
     ) =>
-      controllerRef.current?.send(payload, {
-        onUpdate,
-        onComplete,
-        onError,
-      }),
-    []
+      controllerRef.current?.send(
+        payload,
+        {
+          onUpdate,
+          onComplete,
+          onError,
+        },
+        tokenId
+      ),
+    [tokenId]
   )
 
   const stopStream = useCallback(() => {

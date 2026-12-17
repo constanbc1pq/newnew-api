@@ -8012,6 +8012,11 @@
     "I have saved my keys": "已儲存，關閉",
     "Copy failed. Reveal the key and copy it manually.": "複製失敗，請顯示金鑰後手動複製。",
     "Have you saved all your keys?": "已儲存所有金鑰嗎？",
-    "Close anyway": "仍要關閉"
+    "Close anyway": "仍要關閉",
+    "Billing key": "計費金鑰",
+    "Select an API key": "請選擇 API 金鑰",
+    "No API key available for chat": "暫無可用於聊天的金鑰",
+    "Check your API keys and authorized chat models.": "請檢查金鑰狀態及已授權的聊天模型。",
+    "Chat usage counts toward this key and is charged to your customer balance.": "用量計入所選金鑰，費用從客戶餘額扣除。"
   }
 }

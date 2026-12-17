@@ -8012,6 +8012,11 @@
     "I have saved my keys": "Đã lưu khóa, đóng",
     "Copy failed. Reveal the key and copy it manually.": "Sao chép thất bại. Hãy hiển thị khóa và sao chép thủ công.",
     "Have you saved all your keys?": "Bạn đã lưu tất cả các khóa chưa?",
-    "Close anyway": "Vẫn đóng"
+    "Close anyway": "Vẫn đóng",
+    "Billing key": "Khóa tính phí",
+    "Select an API key": "Chọn khóa API",
+    "No API key available for chat": "Không có khóa API để trò chuyện",
+    "Check your API keys and authorized chat models.": "Kiểm tra khóa API và các mô hình trò chuyện được phép.",
+    "Chat usage counts toward this key and is charged to your customer balance.": "Mức sử dụng được ghi nhận theo khóa đã chọn và trừ vào số dư khách hàng."
   }
 }

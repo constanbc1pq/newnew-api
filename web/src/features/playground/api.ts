@@ -27,15 +27,23 @@ import type {
   GroupOption,
 } from './types'
 
+export function playgroundHeaders(tokenId?: number): Record<string, string> {
+  return tokenId === undefined
+    ? {}
+    : { 'X-River-Playground-Key': String(tokenId) }
+}
+
 /**
  * Send chat completion request (non-streaming)
  */
 export async function sendChatCompletion(
   payload: ChatCompletionRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  tokenId?: number
 ): Promise<ChatCompletionResponse> {
   const res = await api.post(API_ENDPOINTS.CHAT_COMPLETIONS, payload, {
     signal,
+    headers: playgroundHeaders(tokenId),
     skipErrorHandler: true,
   } as Record<string, unknown>)
   return res.data

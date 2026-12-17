@@ -8012,6 +8012,11 @@
     "I have saved my keys": "Clés enregistrées, fermer",
     "Copy failed. Reveal the key and copy it manually.": "Échec de la copie. Affichez la clé et copiez-la manuellement.",
     "Have you saved all your keys?": "Avez-vous enregistré toutes vos clés ?",
-    "Close anyway": "Fermer quand même"
+    "Close anyway": "Fermer quand même",
+    "Billing key": "Clé de facturation",
+    "Select an API key": "Sélectionner une clé API",
+    "No API key available for chat": "Aucune clé API disponible pour le chat",
+    "Check your API keys and authorized chat models.": "Vérifiez vos clés API et les modèles de chat autorisés.",
+    "Chat usage counts toward this key and is charged to your customer balance.": "La consommation est attribuée à cette clé et déduite du solde client."
   }
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -67,8 +68,46 @@ func riverTokenAuth(c *gin.Context, token string) {
 	c.Next()
 }
 
+// RiverPlaygroundAuth never falls back to a personal wallet for linked accounts.
+func RiverPlaygroundAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		const header = "X-River-Playground-Key"
+		uid := c.GetInt("id")
+		selection := c.GetHeader(header)
+		c.Request.Header.Del(header)
+		if selection == "" && model.RiverDirectAccount(uid) {
+			c.Next()
+			return
+		}
+		deny := func() {
+			abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgTokenInvalid))
+		}
+		tokenID, err := strconv.Atoi(selection)
+		session, ok := GetSessionAuthIdentity(c)
+		if err != nil || tokenID <= 0 || !ok || session.UserID != uid || c.GetBool("use_access_token") {
+			deny()
+			return
+		}
+		token, err := model.GetTokenByIds(tokenID, uid)
+		if err != nil || token.Status != common.TokenStatusEnabled || !model.IsRiverCustomerGroup(token.Group) {
+			deny()
+			return
+		}
+		// The dashboard session is only needed for key selection.
+		c.Request.Header.Del("Authorization")
+		c.Request.Header.Del("Cookie")
+		// Use the API endpoint for channel filtering, accounting and group selection.
+		// The playground group override must never override the reseller group.
+		c.Request.URL.Path = "/v1/chat/completions"
+		if !distributionRequest(c) {
+			deny()
+			return
+		}
+		authorizeRiverToken(c, token, deny, ModelRequestRateLimit())
+	}
+}
+
 func riverNativeTokenAuth(c *gin.Context, raw string) {
-	path := c.Request.URL.Path
 	allowed := distributionRequest(c)
 	deny := func() {
 		abortWithOpenAiMessage(c, http.StatusUnauthorized, common.TranslateMessage(c, i18n.MsgTokenInvalid))
@@ -82,6 +121,11 @@ func riverNativeTokenAuth(c *gin.Context, raw string) {
 		deny()
 		return
 	}
+	authorizeRiverToken(c, token, deny, (*gin.Context).Next)
+}
+
+func authorizeRiverToken(c *gin.Context, token *model.Token, deny func(), next gin.HandlerFunc) {
+	path := c.Request.URL.Path
 	user, err := model.GetUserCache(token.UserId)
 	if err != nil || !model.RiverTokenOwner(token.UserId, user.Group) || user.Status != common.UserStatusEnabled || user.Role != common.RoleCommonUser {
 		deny()
@@ -118,7 +162,7 @@ func riverNativeTokenAuth(c *gin.Context, raw string) {
 		deny()
 		return
 	}
-	c.Next()
+	next(c)
 }
 
 func riverDashboardAllowed(c *gin.Context, user *model.UserBase) bool {

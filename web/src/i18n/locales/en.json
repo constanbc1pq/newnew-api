@@ -8012,6 +8012,11 @@
     "I have saved my keys": "I have saved my keys",
     "Copy failed. Reveal the key and copy it manually.": "Copy failed. Reveal the key and copy it manually.",
     "Have you saved all your keys?": "Have you saved all your keys?",
-    "Close anyway": "Close anyway"
+    "Close anyway": "Close anyway",
+    "Billing key": "Billing key",
+    "Select an API key": "Select an API key",
+    "No API key available for chat": "No API key available for chat",
+    "Check your API keys and authorized chat models.": "Check your API keys and authorized chat models.",
+    "Chat usage counts toward this key and is charged to your customer balance.": "Chat usage counts toward this key and is charged to your customer balance."
   }
 }
