@@ -5,12 +5,19 @@ import { parseTimestampFromInput, formatTimestampForInput } from '@/lib/format'
 import type { PolicyTemplate, Action, Agency, Edit } from '../types'
 import { limitDefaults } from './balances'
 
+const fieldLengths: Record<string, number> = {
+  Models: 48000,
+  Rates: 48000,
+  Proof: 420000,
+  Names: 20 * 100 + 19,
+}
+
 export const inputSchema = z
   .record(z.string(), z.string())
   .superRefine((data, ctx) => {
     for (const [key, value] of Object.entries(data)) {
-      const limit = key === 'Models' || key === 'Rates' ? 48000 : 2000
-      if (value.length > (key === 'Proof' ? 420000 : limit)) {
+      const limit = fieldLengths[key] ?? 2000
+      if (value.length > limit) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'Invalid input' })
       }
     }
@@ -233,16 +240,19 @@ export function quote(values: Fields, rate: number) {
   const retail = ceilRatio(original, 1000000, exchange)
   return { retail, cost: ceilRatio(retail, 10000, rate), exchange }
 }
-function list(s: string) {
+export function list(s: string) {
   return s.split(/[,\s]+/).filter(Boolean)
+}
+export function keyNames(value: string) {
+  return value
+    .split('\n')
+    .map((name) => name.trim())
+    .filter(Boolean)
 }
 function fieldValue(key: string, value: string) {
   switch (key) {
     case 'Names':
-      return value
-        .split('\n')
-        .map((v) => v.trim())
-        .filter(Boolean)
+      return keyNames(value)
     case 'Models':
     case 'Permissions':
     case 'Scope':
@@ -347,7 +357,8 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
     action.Op === 'issue' &&
     (!Array.isArray(action.Names) ||
       action.Names.length < 1 ||
-      action.Names.length > 20)
+      action.Names.length > 20 ||
+      !action.Limit)
   ) {
     throw new Error('Invalid input')
   }

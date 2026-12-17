@@ -7,11 +7,13 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { it, expect, vi } from 'vitest'
 
 import { useAuthStore } from '@/stores/auth-store'
 
+import { ActionDialog } from '../ActionDialog'
 import { ActivationPanel } from '../ActivationPanel'
 import * as riverAPI from '../api'
 import { ConnectionGuide } from '../ConnectionGuide'
@@ -534,6 +536,144 @@ it('shows the reserved login field and opens the authorized model selector on de
     screen.getByRole('button', { name: 'Follow reseller models' })
   ).toBeVisible()
   expect(screen.getByLabelText('Daily limit (USD)')).toHaveValue(1)
+})
+
+const keyEdit = {
+  title: 'Issue key',
+  action: { Op: 'issue', Customer: 'client' },
+}
+function renderKeyDialog(models: string[] = ['standard', 'removed']) {
+  const customer = {
+    ID: 'client',
+    UserID: 2,
+    Name: 'Client',
+    Enabled: true,
+    Contact: '',
+    Note: '',
+    Rate: 10000,
+    TransferPending: false,
+    Transferred: false,
+    SelfKeys: false,
+    MaxConcurrent: 3,
+    Daily: 0,
+    Monthly: 0,
+    RPM: 0,
+    Models: models,
+  }
+  const agency = {
+    ...fundedCustomer.a,
+    MaxConcurrent: 10,
+    Models: ['standard', 'restricted'],
+    Customers: { client: customer },
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ActionDialog
+        edit={keyEdit}
+        view={{ ...props.data, agency, receiptExchange: 7300000 }}
+        close={vi.fn()}
+        next={vi.fn()}
+        select={vi.fn()}
+      />
+    </QueryClientProvider>
+  )
+  return within(screen.getByRole('dialog'))
+}
+
+it('keeps only key names and the per-key cap on the first screen and previews RMB', () => {
+  const dialog = renderKeyDialog()
+  expect(dialog.getByText('$13.698631 ≈ ¥100.00')).toBeVisible()
+  expect(dialog.queryByLabelText('Concurrency')).toBeNull()
+  const names = dialog.getByLabelText(/Key names/)
+  const limit = dialog.getByLabelText('Spending limit per key (USD)')
+  expect(names).toBeRequired()
+  expect(limit).toBeRequired()
+  fireEvent.change(names, { target: { value: 'alpha\n \nbeta' } })
+  expect(dialog.getByText('2 / 20')).toBeVisible()
+  fireEvent.change(limit, { target: { value: '7.3' } })
+  expect(dialog.getByText('≈ ¥53.29')).toBeVisible()
+  expect(dialog.getByText('standard')).toBeVisible()
+  expect(dialog.queryByText('restricted')).toBeNull()
+  expect(dialog.queryByText('removed')).toBeNull()
+})
+
+it('keeps advanced limits when collapsed and rejects concurrency above the customer cap', async () => {
+  const dialog = renderKeyDialog()
+  fireEvent.change(dialog.getByLabelText(/Key names/), {
+    target: { value: 'alpha' },
+  })
+  fireEvent.change(dialog.getByLabelText('Spending limit per key (USD)'), {
+    target: { value: '3' },
+  })
+  fireEvent.click(dialog.getByRole('button', { name: 'Advanced settings' }))
+  const concurrency = dialog.getByLabelText('Concurrency')
+  expect(concurrency).toHaveAttribute('max', '3')
+  fireEvent.change(concurrency, { target: { value: '4' } })
+  fireEvent.click(
+    dialog.getByRole('button', { name: 'Hide advanced settings' })
+  )
+  fireEvent.click(dialog.getByRole('button', { name: 'Review and confirm' }))
+  expect(await dialog.findByRole('alert')).toHaveTextContent(/Concurrency/)
+  expect(dialog.getByLabelText('Concurrency')).toHaveValue(4)
+})
+
+it('offers only the intersection of the reseller and customer model lists', async () => {
+  const user = userEvent.setup()
+  const dialog = renderKeyDialog()
+  await user.click(dialog.getByRole('button', { name: 'Advanced settings' }))
+  await user.click(dialog.getByRole('combobox'))
+  expect(await screen.findByRole('option', { name: 'standard' })).toBeVisible()
+  expect(screen.queryByRole('option', { name: 'restricted' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'removed' })).toBeNull()
+})
+
+it('reveals invalid network restrictions before requesting verification', async () => {
+  const dialog = renderKeyDialog([])
+  fireEvent.change(dialog.getByLabelText(/Key names/), {
+    target: { value: 'alpha' },
+  })
+  fireEvent.change(dialog.getByLabelText('Spending limit per key (USD)'), {
+    target: { value: '0.01' },
+  })
+  fireEvent.click(dialog.getByRole('button', { name: 'Advanced settings' }))
+  fireEvent.change(dialog.getByLabelText('Allowed IPs or networks'), {
+    target: { value: '10.0.0.1/48' },
+  })
+  fireEvent.click(dialog.getByRole('button', { name: 'Review and confirm' }))
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    /Allowed IPs or networks/
+  )
+})
+
+it('blocks issuing a key if no authorized model remains', () => {
+  const dialog = renderKeyDialog(['removed'])
+  expect(dialog.getByRole('alert')).toHaveTextContent('No available models')
+  expect(
+    dialog.getByRole('button', { name: 'Review and confirm' })
+  ).toBeDisabled()
+})
+
+it('keeps the same cap per key and sends only explicit model restrictions', () => {
+  const values = {
+    ...initialFields(keyEdit),
+    Names: 'alpha\n \nbeta',
+    Limit: '7.3',
+  }
+  expect(buildAction(keyEdit, values, 'id')).toMatchObject({
+    Names: ['alpha', 'beta'],
+    Limit: 7300000,
+    MaxConcurrent: 1,
+    Models: [],
+    Expires: 0,
+    IPs: '',
+    Daily: 0,
+    Monthly: 0,
+    RPM: 0,
+  })
+  expect(
+    buildAction(keyEdit, { ...values, Models: 'standard', Daily: '0.1' }, 'id')
+  ).toMatchObject({ Models: ['standard'], Daily: 100000 })
+  expect(() => buildAction(keyEdit, { ...values, Limit: '0' }, 'id')).toThrow()
 })
 
 it('targets the new customer with its real retail rate and limits staff shortcuts', () => {

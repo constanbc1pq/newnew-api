@@ -7996,6 +7996,12 @@
     "Only the customer sets the password. Links are shown once, last 24 hours and replace any previous link.": "Only the customer sets the password. Links are shown once, last 24 hours and replace any previous link.",
     "Use the customer activation link to set credentials": "Use the customer activation link to set credentials",
     "Could not activate this account. Check the username, email and invitation.": "Could not activate this account. Check the username, email and invitation.",
-    "Unable to send a code. Try again later.": "Unable to send a code. Try again later."
+    "Unable to send a code. Try again later.": "Unable to send a code. Try again later.",
+    "Spending limit per key (USD)": "Plafond de dépenses par clé (USD)",
+    "Keys share the customer balance. Issuing a key does not reserve funds.": "Les clés partagent le solde du client. Leur création ne réserve aucun fonds.",
+    "Use 1 to 20 names, up to 100 bytes each.": "Saisissez entre 1 et 20 noms de 100 octets maximum chacun.",
+    "Concurrency cannot exceed the customer limit.": "La concurrence ne peut pas dépasser la limite du client.",
+    "Separate IP addresses or CIDR ranges with commas.": "Séparez les adresses IP ou plages CIDR par des virgules.",
+    "Key issuance unavailable for this customer.": "Impossible de créer des clés pour ce client."
   }
 }

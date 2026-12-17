@@ -7996,6 +7996,12 @@
     "Only the customer sets the password. Links are shown once, last 24 hours and replace any previous link.": "密码由客户本人设置。链接仅在生成时展示，有效期 24 小时，重新生成后旧链接立即失效。",
     "Use the customer activation link to set credentials": "请通过客户激活链接设置登录凭据",
     "Could not activate this account. Check the username, email and invitation.": "无法激活账号，请检查邮箱和激活链接。",
-    "Unable to send a code. Try again later.": "暂时无法发送验证码，请稍后重试。"
+    "Unable to send a code. Try again later.": "暂时无法发送验证码，请稍后重试。",
+    "Spending limit per key (USD)": "每把密钥累计消费上限（美元）",
+    "Keys share the customer balance. Issuing a key does not reserve funds.": "所有密钥共用客户余额，发放时不预扣。",
+    "Use 1 to 20 names, up to 100 bytes each.": "请填写 1 至 20 个名称，每个最多 100 字节。",
+    "Concurrency cannot exceed the customer limit.": "并发上限须为正整数且不能超过客户上限。",
+    "Separate IP addresses or CIDR ranges with commas.": "多个 IP 地址或 CIDR 网段用逗号分隔。",
+    "Key issuance unavailable for this customer.": "当前客户暂时无法发放密钥。"
   }
 }

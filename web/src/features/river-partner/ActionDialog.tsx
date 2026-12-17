@@ -25,6 +25,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { fingerprint, sendRiver } from './api'
 import { ConnectionGuide } from './ConnectionGuide'
 import { CustomerFields, CustomerCreated } from './CustomerFields'
+import { IssueKeyFields } from './IssueKeyFields'
 import {
   buildAction,
   customerError,
@@ -34,12 +35,14 @@ import {
   fieldsFor,
   inputSchema,
   initialFields,
+  keyNames,
   labels,
   options,
   quote,
   type Fields,
 } from './lib/actions'
 import { balances, money } from './lib/balances'
+import { issueError, issueModels } from './lib/issue'
 import { preferredCurrency, topUpPayload, topUpQuote } from './lib/top-up'
 import { usesWallet, walletDefaults, walletPayload } from './lib/wallet'
 import { PolicyFields } from './PolicyFields'
@@ -104,16 +107,17 @@ function Delivery(props: {
   const { t } = useTranslation()
   const { key, invitation } = props.result
   const [selected, setSelected] = useState(0)
-  const names = props.edit.defaults?.Names?.split('\n') ?? []
+  const names = keyNames(props.edit.defaults?.Names || '')
   const showing = props.result.keys?.[selected] ?? key
   const customerAccount =
     props.view.agency?.Customers[String(props.edit.action.Customer)]
   const policy = Object.values(props.view.agency?.Keys ?? {}).find(
     (k) => k.Customer === customerAccount?.ID && k.Mask === showing?.slice(-6)
   )
-  const authorized = customerAccount?.Models?.length
-    ? customerAccount.Models
-    : props.view.agency?.Models
+  const authorized =
+    customerAccount && props.view.agency
+      ? issueModels(props.view.agency, customerAccount)
+      : props.view.agency?.Models
   const restricted =
     policy?.Models ?? modelList(props.edit.defaults?.Models || '')
   const models = restricted.length
@@ -185,6 +189,24 @@ export function ActionDialog(props: Props) {
   const edit = props.edit
   const wallet = usesWallet(edit.action.Op)
   const receipt = edit.action.Op === 'receipt'
+  const issuing = edit.action.Op === 'issue'
+  const target = issuing
+    ? a?.Customers[String(edit.action.Customer)]
+    : undefined
+  let issueBlocked = ''
+  if (issuing) {
+    if (
+      !a ||
+      !target?.Enabled ||
+      target.TransferPending ||
+      target.Transferred ||
+      (props.view.actor.Role === 'customer' && !target.SelfKeys)
+    ) {
+      issueBlocked = 'Key issuance unavailable for this customer.'
+    } else if (!issueModels(a, target).length) {
+      issueBlocked = 'No available models'
+    }
+  }
   const customer = receipt
     ? a?.Customers[String(edit.action.Customer)]
     : undefined
@@ -360,7 +382,15 @@ export function ActionDialog(props: Props) {
   }
   const submit = form.handleSubmit(
     (data) => {
-      if (mutation.isPending || blocked || data.Upload) return
+      if (mutation.isPending || blocked || issueBlocked || data.Upload) return
+      if (issuing && a && target) {
+        const error = issueError(a, target, data)
+        if (error) {
+          if (!['Names', 'Limit'].includes(error.key)) toggle(true)
+          form.setError(error.key, { message: error.message })
+          return
+        }
+      }
       if (customerForm && a) {
         const error = customerError(edit.action.Op, a, data)
         if (error) {
@@ -436,7 +466,7 @@ export function ActionDialog(props: Props) {
           contentClassName={policy ? 'sm:max-w-3xl' : undefined}
         >
           <form
-            noValidate={policy || customerForm}
+            noValidate={policy || customerForm || issuing}
             className='grid gap-4 sm:grid-cols-2'
             onSubmit={submit}
           >
@@ -493,6 +523,28 @@ export function ActionDialog(props: Props) {
                 }}
               />
             )}
+            {issueBlocked && (
+              <p
+                role='alert'
+                className='text-destructive col-span-full text-sm'
+              >
+                {t(issueBlocked)}
+              </p>
+            )}
+            {issuing && a && target && !issueBlocked && (
+              <IssueKeyFields
+                agency={a}
+                customer={target}
+                exchange={exchange}
+                values={form.getValues()}
+                advanced={advanced}
+                toggle={() => toggle(!advanced)}
+                set={(key, value) => {
+                  form.setValue(key, value, { shouldDirty: true })
+                  form.clearErrors(key)
+                }}
+              />
+            )}
             {receipt && a && customer && (
               <TopUpFields
                 agency={a}
@@ -533,6 +585,7 @@ export function ActionDialog(props: Props) {
               </p>
             )}
             {!policy &&
+              !issuing &&
               !customerForm &&
               !wallet &&
               !receipt &&
@@ -592,7 +645,7 @@ export function ActionDialog(props: Props) {
                     <PasswordInput {...input} autoComplete='new-password' />
                   )
                 }
-                if (['Names', 'Offline', 'Note', 'Terms', 'Home'].includes(k)) {
+                if (['Offline', 'Note', 'Terms', 'Home'].includes(k)) {
                   control = <Textarea {...input} />
                 }
                 return (
@@ -602,7 +655,7 @@ export function ActionDialog(props: Props) {
                   </label>
                 )
               })}
-            {!receipt && (
+            {!receipt && !issuing && (
               <div className='col-span-full'>
                 <Preview
                   values={inputSchema.safeParse(values).data ?? {}}
@@ -611,21 +664,24 @@ export function ActionDialog(props: Props) {
                 />
               </div>
             )}
-            {policy &&
+            {(policy || issuing) &&
               Object.entries(form.formState.errors).map(([key, issue]) => (
                 <p
                   key={key}
                   role='alert'
                   className='text-destructive col-span-full text-sm'
                 >
-                  {t(labels[key] ?? key)} ·{' '}
-                  {t(issue?.message || 'Invalid input')}
+                  {issuing && key === 'Models'
+                    ? t('Available models')
+                    : t(labels[key] ?? key)}{' '}
+                  · {t(issue?.message || 'Invalid input')}
                 </p>
               ))}
             <Button
               type='submit'
               disabled={
                 mutation.isPending ||
+                !!issueBlocked ||
                 blocked ||
                 !!values.Upload ||
                 (customerForm && !a) ||
