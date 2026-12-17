@@ -254,7 +254,10 @@ function UsersPage() {
   )
 }
 
-async function renderUsersList(emptyInvitation = false) {
+async function renderUsersList(
+  emptyInvitation = false,
+  email = 'user@example.org'
+) {
   useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 100 })
   const usersResponse = {
     data: {
@@ -264,6 +267,7 @@ async function renderUsersList(emptyInvitation = false) {
           {
             id: 2,
             username: 'long-user-name-for-table-layout',
+            email,
             display_name: 'A display name',
             role: 1,
             status: 1,
@@ -316,6 +320,18 @@ async function renderUsersList(emptyInvitation = false) {
   return get
 }
 
+it.each([
+  ['user@example.org', 'user@example.org'],
+  ['', 'Not bound'],
+])(
+  'shows the email column for an account with email "%s"',
+  async (email, expected) => {
+    await renderUsersList(false, email)
+    expect(screen.getByRole('columnheader', { name: 'Email' })).toBeVisible()
+    expect(screen.getByRole('cell', { name: expected })).toBeVisible()
+  }
+)
+
 it('sends balance sorting to the server and keeps invitation details on two lines', async () => {
   const get = await renderUsersList()
   expect(
@@ -347,6 +363,7 @@ it('shows balance above usage on mobile cards in Chinese', async () => {
   await i18n.changeLanguage('zh')
   try {
     await renderUsersList()
+    expect(screen.getByText('user@example.org')).toBeVisible()
     expect(screen.getByText('可用余额 ($)')).toBeInTheDocument()
     expect(screen.getByText('已用')).toBeInTheDocument()
     expect(screen.getByText('0.0038')).toBeInTheDocument()

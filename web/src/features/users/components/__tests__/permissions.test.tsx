@@ -25,6 +25,7 @@ import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
 import type { User } from '../../types'
+import { CustomerAccountDrawer } from '../customer-account-drawer'
 import { UsersMutateDrawer } from '../users-mutate-drawer'
 import { UsersProvider } from '../users-provider'
 
@@ -92,6 +93,7 @@ function renderPermissions(viewerRole: number, allowed?: boolean) {
         success: true,
         data: {
           ...target,
+          email: 'current@example.org',
           admin_permissions:
             allowed === undefined ? {} : { audit: { read: allowed } },
         },
@@ -120,6 +122,53 @@ afterEach(() => {
   vi.restoreAllMocks()
   useAuthStore.getState().auth.reset()
 })
+
+it('shows the current email as read-only when the account is loaded', async () => {
+  renderPermissions(100)
+  const email = await screen.findByDisplayValue('current@example.org')
+  expect(email).toHaveAccessibleName('Email')
+  expect(email).toHaveAttribute('readonly')
+  expect(screen.getAllByText('Email')).toHaveLength(1)
+})
+
+it.each([
+  ['client@example.org', 'client@example.org'],
+  ['', 'Not bound'],
+])(
+  'shows the account email "%s" in customer details',
+  async (email, expected) => {
+    const client = new QueryClient()
+    vi.spyOn(api, 'post').mockResolvedValue({
+      data: { success: true, data: { state: 'active', canIssue: false } },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <CustomerAccountDrawer
+          close={vi.fn()}
+          manage={vi.fn()}
+          user={{
+            ...target,
+            role: 1,
+            email,
+            river: {
+              Role: 'customer',
+              Name: 'Reseller',
+              CustomerID: 'client',
+              Agency: 1,
+              State: 'active',
+              Pending: false,
+              Enabled: true,
+            },
+          }}
+        />
+      </QueryClientProvider>
+    )
+    const field = await screen.findByRole('textbox', { name: 'Email' })
+    expect(field).toHaveValue(expected)
+    expect(field).toHaveAttribute('readonly')
+    client.clear()
+  }
+)
 
 it.each([undefined, true])(
   'root can save an audit grant or revocation after step-up verification (previous=%s)',
@@ -167,6 +216,7 @@ it.each([undefined, true])(
         })
       )
     )
+    expect(put.mock.calls[0][1]).not.toHaveProperty('email')
   }
 )
 

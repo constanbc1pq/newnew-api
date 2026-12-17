@@ -14,6 +14,7 @@ import {
 import { ActivationPanel } from '@/features/river-partner/ActivationPanel'
 
 import type { User } from '../types'
+import { UserEmailField } from './user-email-field'
 
 export function CustomerAccountDrawer({
   user,
@@ -43,7 +44,8 @@ export function CustomerAccountDrawer({
             {m.Name} · {t('User ID')} {user.id}
           </SheetDescription>
         </SheetHeader>
-        <div className='min-h-0 flex-1 overflow-y-auto p-5'>
+        <div className='min-h-0 flex-1 space-y-4 overflow-y-auto p-5'>
+          <UserEmailField email={user.email} />
           <ActivationPanel
             user={user.id}
             agency={m.Agency}

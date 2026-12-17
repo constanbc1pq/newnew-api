@@ -101,6 +101,7 @@ import {
 import type { User } from '../types'
 import { ResellerIdentity } from './ResellerIdentity'
 import { useResellerCreation } from './use-reseller-creation'
+import { UserEmailField } from './user-email-field'
 import { UserQuotaDialog } from './user-quota-dialog'
 import { useUsers } from './users-provider'
 
@@ -440,6 +441,12 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
+
+                  {currentRow && (
+                    <UserEmailField
+                      email={form.watch('email') ?? currentRow.email}
+                    />
+                  )}
 
                   <FormField
                     control={form.control}
