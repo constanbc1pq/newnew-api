@@ -66,6 +66,9 @@ func RiverConsole(c *gin.Context) {
 	}
 	cmd := service.RiverCommand{IncludeRoute: x.Op == "view" && request.Before == 0, UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
 	switch x.Op {
+	case "retailPreview":
+		riverRetailPreview(c, cmd, x.Models)
+		return
 	case "catalog", "candidates", "saveTemplate", "archiveTemplate", "agency", "policy":
 		if !cmd.Admin {
 			common.ApiErrorT(c, "Access denied")

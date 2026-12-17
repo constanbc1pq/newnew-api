@@ -7915,6 +7915,27 @@
     "Unable to prepare customer credentials": "无法创建客户凭据",
     "Cutover disables legacy keys. Reissue credentials after linking customer accounts.": "切换会停用旧密钥，请在关联客户账号后重新签发密钥。",
     "No supported endpoints": "暂无支持的接口",
-    "Cache tokens": "缓存 Token"
+    "Cache tokens": "缓存 Token",
+    "Apply multiplier": "应用倍率",
+    "Back to editing": "返回调整",
+    "CNY exchange rate unavailable": "暂无人民币汇率，仅展示美元",
+    "Cache prices apply when supported. A dash means no separate price. Actual charges depend on usage and request rules.": "缓存单价仅在模型支持对应缓存时适用。“—”表示未单独定价。实际费用由用量和请求规则决定。",
+    "Customer retail prices": "客户零售价预览",
+    "Dynamic price varies by request": "动态计费，价格按实际请求确定",
+    "Estimated gross margin excludes discounts, fees and rounding. Free items have no margin.": "预估毛利率未计入折扣、手续费与取整差额。免费项目不计算毛利率。",
+    "Gross margin": "毛利率",
+    "Input length": "输入长度",
+    "Model unavailable": "模型暂不可用",
+    "Per 1M tokens unless otherwise specified": "除另有标注外，单价均按每百万 Token 计算",
+    "Preview retail prices": "预览零售价",
+    "Price not configured": "尚未定价",
+    "Price type": "价格类型",
+    "Purchase price": "采购价",
+    "Request multipliers may apply": "可能另计请求倍率",
+    "Retail price": "零售价",
+    "Show purchase prices and profit": "显示采购价与利润",
+    "Trial multiplier": "试算倍率",
+    "USD 1 \u2248 CNY {{rate}}": "1 美元 ≈ {{rate}} 元人民币",
+    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "站内以美元计费，人民币仅供参考。此倍率仅适用于新增额度。"
   }
 }

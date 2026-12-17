@@ -126,3 +126,80 @@ func TestRiverUserDirectoryAndProtection(t *testing.T) {
 	require.EqualValues(t, 10000000, wallet.Personal)
 	require.EqualValues(t, 4000000, wallet.Transferable)
 }
+
+func TestRiverRetailPreviewRejectsCrossAgencyAndHiddenPrices(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var cmd struct {
+			IncludeRoute bool
+			Action       struct{ Op string }
+			UserID       int
+		}
+		if common.DecodeJson(r.Body, &cmd) != nil || !cmd.IncludeRoute || cmd.Action.Op != "view" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		role := "owner"
+		if cmd.UserID == 9 {
+			role = "sales"
+		}
+		fmt.Fprintf(w, `{"actor":{"Role":"%s","Agency":2},"internalGroup":"private","agency":{"ID":2,"Wholesale":10000,"Models":["allowed"]}}`, role)
+	}))
+	defer backend.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", backend.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("s", 32))
+	for _, cmd := range []service.RiverCommand{{UserID: 5, Agency: 3}, {UserID: 9, Agency: 2}, {UserID: 5, Agency: 2}} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/river/console", nil)
+		model := "allowed"
+		if cmd.Agency == 2 && cmd.UserID == 5 {
+			model = "hidden"
+		}
+		riverRetailPreview(c, cmd, []string{model})
+		require.Contains(t, w.Body.String(), "Access denied")
+		require.NotContains(t, w.Body.String(), "private")
+	}
+}
+
+func TestRiverRetailPreviewUsesModelOverrideAndFiltersSelection(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
+	ch := model.Channel{Id: 1, Type: 1, Status: common.ChannelStatusEnabled, Name: "fixture"}
+	require.NoError(t, db.Create(&ch).Error)
+	require.NoError(t, db.Create(&model.Ability{Group: "default", Model: "gpt-6-astra", ChannelId: 1, Enabled: true}).Error)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"actor":{"Role":"owner","Agency":2},"internalGroup":"default","agency":{"ID":2,"Wholesale":8000,"Models":["gpt-6-astra","inactive"],"Rates":{"gpt-6-astra":5000}}}`)
+	}))
+	defer backend.Close()
+	t.Setenv("RESELLER_INTERNAL_URL", backend.URL)
+	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("s", 32))
+	for _, selection := range [][]string{nil, {"gpt-6-astra"}} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/river/console", nil)
+		riverRetailPreview(c, service.RiverCommand{UserID: 5, Agency: 2}, selection)
+		var reply struct {
+			Success bool
+			Data    struct {
+				Rows []struct {
+					Name, Expression string
+					Factor           float64
+					Unavailable      bool
+				}
+			}
+		}
+		require.NoError(t, common.Unmarshal(w.Body.Bytes(), &reply))
+		require.True(t, reply.Success)
+		rows := reply.Data.Rows
+		if selection == nil {
+			require.Len(t, rows, 2)
+			require.True(t, rows[1].Unavailable)
+		} else {
+			require.Len(t, rows, 1)
+		}
+		require.Equal(t, "gpt-6-astra", rows[0].Name)
+		require.Equal(t, 0.5, rows[0].Factor)
+		require.Contains(t, rows[0].Expression, "tier(")
+		require.NotContains(t, w.Body.String(), "internalGroup")
+	}
+}

@@ -462,16 +462,19 @@ export function templateDefaults(plan: PolicyTemplate) {
   }
 }
 
+export function validRetailRate(value: string) {
+  return (
+    /^\d+(\.\d{1,4})?$/.test(value) &&
+    Number(value) >= 1 &&
+    Number(value) <= 100
+  )
+}
+
 export function customerError(op: string, agency: Agency, v: Fields) {
   if (['customer', 'customerProfile'].includes(op) && !v.Name?.trim()) {
     return 'Enter a customer name'
   }
-  if (
-    v.Rate !== undefined &&
-    (!/^\d+(\.\d{1,4})?$/.test(v.Rate) ||
-      Number(v.Rate) < 1 ||
-      Number(v.Rate) > 100)
-  ) {
+  if (v.Rate !== undefined && !validRetailRate(v.Rate)) {
     return 'Enter a retail multiplier from 1 to 100 with up to 4 decimal places.'
   }
   if (

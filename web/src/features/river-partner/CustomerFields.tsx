@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -8,11 +9,16 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 
 import { modelList, type Fields } from './lib/actions'
-import type { Agency, Edit, View } from './types'
+import { RetailPreview } from './RetailPreview'
+import type { Agency, CustomerAccount, Edit, View } from './types'
 
 type SummaryProps = { agency: Agency; values: Fields }
 
-export function CustomerSummary({ agency, values: v }: SummaryProps) {
+export function CustomerSummary({
+  agency,
+  values: v,
+  preview,
+}: SummaryProps & { preview?: React.ReactNode }) {
   const { t } = useTranslation()
   const models = modelList(v.Models)
   const limits = [
@@ -46,11 +52,11 @@ export function CustomerSummary({ agency, values: v }: SummaryProps) {
   ]
   return (
     <dl className='bg-muted/50 col-span-full grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 rounded-xl border p-4 text-sm'>
-      {entries.map(([label, value]) => (
+      {entries.map(([label, value], index) => (
         <div key={label} className='contents'>
           <dt className='text-muted-foreground'>{label}</dt>
           <dd className='min-w-0 text-end font-medium break-words tabular-nums'>
-            {value}
+            {value} {index === 0 && preview}
           </dd>
         </div>
       ))}
@@ -59,12 +65,16 @@ export function CustomerSummary({ agency, values: v }: SummaryProps) {
 }
 
 type Props = SummaryProps & {
+  canPreview?: boolean
+  customer?: CustomerAccount
   op: string
   advanced: boolean
   toggle: () => void
   set: (k: string, v: string) => void
 }
 export function CustomerFields({
+  canPreview,
+  customer,
   agency,
   values: v,
   op,
@@ -73,6 +83,7 @@ export function CustomerFields({
   set,
 }: Props) {
   const { t } = useTranslation()
+  const [preview, setPreview] = useState(false)
   const adding = op === 'customer'
   const options = agency.Models ?? []
   const models = modelList(v.Models)
@@ -86,6 +97,17 @@ export function CustomerFields({
     ) => set(key, e.target.value),
   })
   const show = !adding || advanced
+  const previewButton = canPreview && v.Rate !== undefined && (
+    <Button
+      type='button'
+      aria-haspopup='dialog'
+      variant='outline'
+      size='sm'
+      onClick={() => setPreview(true)}
+    >
+      {t('Preview retail prices')}
+    </Button>
+  )
   return (
     <>
       {(adding || op === 'customerProfile') && (
@@ -121,7 +143,11 @@ export function CustomerFields({
       )}
       {adding && (
         <>
-          <CustomerSummary agency={agency} values={v} />
+          <CustomerSummary
+            agency={agency}
+            values={v}
+            preview={!advanced && previewButton}
+          />
           <Button
             type='button'
             className='col-span-full justify-self-start'
@@ -140,20 +166,38 @@ export function CustomerFields({
         </p>
       )}
       {show && v.Rate !== undefined && (
-        <label className='col-span-full grid gap-1.5 text-sm'>
-          {t('Retail multiplier')}
-          <Input
-            type='number'
-            step='0.0001'
-            min={1}
-            max={100}
-            required
-            {...text('Rate')}
-          />
+        <div className='col-span-full grid gap-1.5 text-sm'>
+          <label htmlFor='customer-retail-rate'>{t('Retail multiplier')}</label>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Input
+              id='customer-retail-rate'
+              className='min-w-32 flex-1'
+              type='number'
+              step='0.0001'
+              min={1}
+              max={100}
+              required
+              {...text('Rate')}
+            />
+            {previewButton}
+          </div>
           <span className='text-muted-foreground text-xs'>
             {t('Retail price = reseller purchase price × retail multiplier')}
           </span>
-        </label>
+        </div>
+      )}
+      {preview && canPreview && (
+        <RetailPreview
+          agency={agency.ID}
+          name={customer?.Name || v.Name}
+          models={op === 'retailRate' ? (customer?.Models ?? []) : models}
+          rate={v.Rate}
+          onClose={() => setPreview(false)}
+          onApply={(rate) => {
+            set('Rate', rate)
+            setPreview(false)
+          }}
+        />
       )}
       {show && v.SelfKeys !== undefined && (
         <>

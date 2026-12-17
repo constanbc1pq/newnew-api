@@ -232,6 +232,13 @@ it('keeps onboarding to three inputs and opens the authorized model selector on 
     set: () => {},
   }
   const { rerender } = render(<CustomerFields {...args} advanced={false} />)
+  expect(
+    screen.queryByRole('button', { name: 'Preview retail prices' })
+  ).toBeNull()
+  rerender(<CustomerFields {...args} canPreview advanced={false} />)
+  expect(
+    screen.getByRole('button', { name: 'Preview retail prices' })
+  ).toHaveAttribute('aria-haspopup', 'dialog')
   expect(screen.getAllByRole('textbox')).toHaveLength(3)
   expect(screen.queryByRole('spinbutton')).toBeNull()
   expect(screen.getByText('model-a')).toBeVisible()
@@ -242,7 +249,10 @@ it('keeps onboarding to three inputs and opens the authorized model selector on 
     customerError('customer', agency, { ...values, Name: 'A', Models: 'other' })
   ).toBe('Unavailable models')
   expect(customerError('customer', agency, { ...values, Name: 'A' })).toBe('')
-  rerender(<CustomerFields {...args} advanced />)
+  rerender(<CustomerFields {...args} canPreview advanced />)
+  expect(
+    screen.getByRole('button', { name: 'Preview retail prices' })
+  ).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Select all' })).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Follow reseller models' })

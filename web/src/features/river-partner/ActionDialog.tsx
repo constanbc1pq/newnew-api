@@ -443,6 +443,12 @@ export function ActionDialog(props: Props) {
             )}
             {customerForm && a && (
               <CustomerFields
+                canPreview={props.view.actor.Role === 'owner'}
+                customer={
+                  typeof edit.action.Customer === 'string'
+                    ? a.Customers[edit.action.Customer]
+                    : undefined
+                }
                 op={edit.action.Op}
                 agency={a}
                 values={form.getValues()}

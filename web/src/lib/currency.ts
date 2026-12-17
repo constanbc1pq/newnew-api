@@ -635,3 +635,25 @@ export function formatLocalCurrencyAmount(
 
   return formatCurrencyValue(amount, merged, meta)
 }
+
+// Quotes compare two explicit currencies independently of the wallet display mode.
+export function formatUnitPrice(
+  value: number,
+  currencyCode: 'USD' | 'CNY',
+  locale?: string
+) {
+  if (!Number.isFinite(value) || value < 0) return '—'
+  const digits = currencyCode === 'USD' ? 8 : 6
+  const symbol = currencyCode === 'USD' ? '$' : '¥'
+  if (value > 0 && value < 10 ** -digits) return symbol + value.toExponential(4)
+  return formatCurrencyValue(
+    value,
+    mergeOptions({ digitsLarge: digits, digitsSmall: digits, locale }),
+    {
+      kind: 'currency',
+      currencyCode,
+      exchangeRate: 1,
+      symbol,
+    }
+  )
+}

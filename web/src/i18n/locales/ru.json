@@ -7915,6 +7915,27 @@
     "Unable to prepare customer credentials": "Unable to prepare customer credentials",
     "Cutover disables legacy keys. Reissue credentials after linking customer accounts.": "Cutover disables legacy keys. Reissue credentials after linking customer accounts.",
     "No supported endpoints": "No supported endpoints",
-    "Cache tokens": "Cache tokens"
+    "Cache tokens": "Cache tokens",
+    "Apply multiplier": "Apply multiplier",
+    "Back to editing": "Back to editing",
+    "CNY exchange rate unavailable": "CNY exchange rate unavailable",
+    "Cache prices apply when supported. A dash means no separate price. Actual charges depend on usage and request rules.": "Cache prices apply when supported. A dash means no separate price. Actual charges depend on usage and request rules.",
+    "Customer retail prices": "Customer retail prices",
+    "Dynamic price varies by request": "Dynamic price varies by request",
+    "Estimated gross margin excludes discounts, fees and rounding. Free items have no margin.": "Estimated gross margin excludes discounts, fees and rounding. Free items have no margin.",
+    "Gross margin": "Gross margin",
+    "Input length": "Input length",
+    "Model unavailable": "Model unavailable",
+    "Per 1M tokens unless otherwise specified": "Per 1M tokens unless otherwise specified",
+    "Preview retail prices": "Preview retail prices",
+    "Price not configured": "Price not configured",
+    "Price type": "Price type",
+    "Purchase price": "Purchase price",
+    "Request multipliers may apply": "Request multipliers may apply",
+    "Retail price": "Retail price",
+    "Show purchase prices and profit": "Show purchase prices and profit",
+    "Trial multiplier": "Trial multiplier",
+    "USD 1 \u2248 CNY {{rate}}": "USD 1 ≈ CNY {{rate}}",
+    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "USD is used for billing. CNY is for reference. This multiplier applies to new credit only."
   }
 }
