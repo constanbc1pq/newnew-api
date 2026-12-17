@@ -51,8 +51,8 @@ const fields: Record<string, string[]> = {
   defaults: ['Rate'],
   agencyStatus: ['State', 'Note'],
   migrate: ['UserID', 'Amount', 'Limit', 'Note'],
-  issue: ['Names', 'Limit', 'Expires', 'IPs', ...limits],
-  limit: ['Limit'],
+  issue: ['Names', 'Unlimited', 'Limit', 'Expires', 'IPs', ...limits],
+  limit: ['Unlimited', 'Limit'],
   invitation: ['Expires', 'Reusable'],
   staffPolicy: ['Role', 'Scope', 'Permissions'],
   staff: ['Role', 'Expires', 'Scope', 'Permissions'],
@@ -187,6 +187,13 @@ export function initialFields(edit: Edit, a?: Agency): Fields {
     Exchange: '1',
     PaidAt: formatTimestampForInput(now),
   }
+  if (edit.action.Op === 'issue' || edit.action.Op === 'limit') {
+    defaults.Unlimited =
+      (edit.action.Op === 'issue' && !edit.defaults?.Limit) ||
+      edit.defaults?.Limit === '0'
+        ? 'yes'
+        : 'no'
+  }
   if (edit.action.Op === 'credit') defaults.Method = 'gift'
   if (edit.action.Op === 'proof') {
     defaults.Method = a?.CollectionMethod || ''
@@ -288,6 +295,7 @@ function fieldValue(key: string, value: string) {
     case 'Expires':
     case 'PaidAt':
       return value ? parseTimestampFromInput(value) : 0
+    case 'Unlimited':
     case 'SelfKeys':
     case 'AllowPayments':
     case 'AllowBrand':
@@ -299,13 +307,22 @@ function fieldValue(key: string, value: string) {
       return value
   }
 }
+export function keyLimit(values: Fields) {
+  if (values.Unlimited === 'yes') return 0
+  const amount = fixed(values.Limit?.trim() || '0')
+  if (!amount) throw new Error('Amount must be greater than 0')
+  return amount
+}
+
 export function buildAction(edit: Edit, values: Fields, id: string): Action {
   const action: Action = { ...edit.action, ID: id }
   const entries = fieldsFor(action).map(
     (k) =>
       [
         k === 'Scope' ? 'IDs' : k,
-        fieldValue(k, (values[k] ?? '').trim()),
+        k === 'Limit' && (action.Op === 'issue' || action.Op === 'limit')
+          ? keyLimit(values)
+          : fieldValue(k, (values[k] ?? '').trim()),
       ] as const
   )
   delete action.CustomerLabel
@@ -357,8 +374,7 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
     action.Op === 'issue' &&
     (!Array.isArray(action.Names) ||
       action.Names.length < 1 ||
-      action.Names.length > 20 ||
-      !action.Limit)
+      action.Names.length > 20)
   ) {
     throw new Error('Invalid input')
   }

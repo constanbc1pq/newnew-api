@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "请填写 1 至 20 个名称，每个最多 100 字节。",
     "Concurrency cannot exceed the customer limit.": "并发上限须为正整数且不能超过客户上限。",
     "Separate IP addresses or CIDR ranges with commas.": "多个 IP 地址或 CIDR 网段用逗号分隔。",
-    "Key issuance unavailable for this customer.": "当前客户暂时无法发放密钥。"
+    "Key issuance unavailable for this customer.": "当前客户暂时无法发放密钥。",
+    "No spending limit": "不限制",
+    "No cumulative spending limit": "不限制累计消费"
   }
 }

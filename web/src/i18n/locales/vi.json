@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "Nhập từ 1 đến 20 tên, tối đa 100 byte mỗi tên.",
     "Concurrency cannot exceed the customer limit.": "Số yêu cầu đồng thời không được vượt quá giới hạn của khách hàng.",
     "Separate IP addresses or CIDR ranges with commas.": "Phân tách các địa chỉ IP hoặc dải CIDR bằng dấu phẩy.",
-    "Key issuance unavailable for this customer.": "Hiện không thể cấp khóa cho khách hàng này."
+    "Key issuance unavailable for this customer.": "Hiện không thể cấp khóa cho khách hàng này.",
+    "No spending limit": "Không giới hạn",
+    "No cumulative spending limit": "Không giới hạn tổng chi tiêu"
   }
 }

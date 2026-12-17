@@ -542,7 +542,10 @@ const keyEdit = {
   title: 'Issue key',
   action: { Op: 'issue', Customer: 'client' },
 }
-function renderKeyDialog(models: string[] = ['standard', 'removed']) {
+function renderKeyDialog(
+  models: string[] = ['standard', 'removed'],
+  cap?: string
+) {
   const customer = {
     ID: 'client',
     UserID: 2,
@@ -569,7 +572,15 @@ function renderKeyDialog(models: string[] = ['standard', 'removed']) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ActionDialog
-        edit={keyEdit}
+        edit={
+          cap === undefined
+            ? keyEdit
+            : {
+                title: 'Change limit',
+                action: { Op: 'limit', Customer: 'client', Key: 'key' },
+                defaults: { Limit: cap },
+              }
+        }
         view={{ ...props.data, agency, receiptExchange: 7300000 }}
         close={vi.fn()}
         next={vi.fn()}
@@ -580,11 +591,17 @@ function renderKeyDialog(models: string[] = ['standard', 'removed']) {
   return within(screen.getByRole('dialog'))
 }
 
-it('keeps only key names and the per-key cap on the first screen and previews RMB', () => {
+const capSwitch = { name: 'No cumulative spending limit' }
+
+it('defaults to shared balance and previews RMB when a cap is enabled', () => {
   const dialog = renderKeyDialog()
   expect(dialog.getByText('$13.698631 ≈ ¥100.00')).toBeVisible()
   expect(dialog.queryByLabelText('Concurrency')).toBeNull()
   const names = dialog.getByLabelText(/Key names/)
+  const toggle = dialog.getByRole('switch', capSwitch)
+  expect(toggle).toBeChecked()
+  expect(dialog.queryByLabelText('Spending limit per key (USD)')).toBeNull()
+  fireEvent.click(toggle)
   const limit = dialog.getByLabelText('Spending limit per key (USD)')
   expect(names).toBeRequired()
   expect(limit).toBeRequired()
@@ -601,9 +618,6 @@ it('keeps advanced limits when collapsed and rejects concurrency above the custo
   const dialog = renderKeyDialog()
   fireEvent.change(dialog.getByLabelText(/Key names/), {
     target: { value: 'alpha' },
-  })
-  fireEvent.change(dialog.getByLabelText('Spending limit per key (USD)'), {
-    target: { value: '3' },
   })
   fireEvent.click(dialog.getByRole('button', { name: 'Advanced settings' }))
   const concurrency = dialog.getByLabelText('Concurrency')
@@ -632,9 +646,6 @@ it('reveals invalid network restrictions before requesting verification', async 
   fireEvent.change(dialog.getByLabelText(/Key names/), {
     target: { value: 'alpha' },
   })
-  fireEvent.change(dialog.getByLabelText('Spending limit per key (USD)'), {
-    target: { value: '0.01' },
-  })
   fireEvent.click(dialog.getByRole('button', { name: 'Advanced settings' }))
   fireEvent.change(dialog.getByLabelText('Allowed IPs or networks'), {
     target: { value: '10.0.0.1/48' },
@@ -653,10 +664,68 @@ it('blocks issuing a key if no authorized model remains', () => {
   ).toBeDisabled()
 })
 
+it('issues uncapped keys without submitting a hidden amount or dropping daily limits', () => {
+  const values = {
+    ...initialFields(keyEdit),
+    Names: 'first\nsecond',
+    Daily: '1',
+  }
+  expect(buildAction(keyEdit, values, 'id')).toMatchObject({
+    Names: ['first', 'second'],
+    Limit: 0,
+    Unlimited: true,
+    Daily: 1000000,
+  })
+  expect(
+    buildAction(keyEdit, { ...values, Limit: 'invalid' }, 'id')
+  ).toMatchObject({ Limit: 0, Unlimited: true })
+  expect(() =>
+    buildAction(keyEdit, { ...values, Unlimited: 'no' }, 'id')
+  ).toThrow()
+})
+
+it('preserves an existing cap and lets the reseller remove it', () => {
+  const dialog = renderKeyDialog(undefined, '7.3')
+  const toggle = dialog.getByRole('switch', capSwitch)
+  expect(toggle).not.toBeChecked()
+  expect(dialog.getByLabelText('Spending limit per key (USD)')).toHaveValue(
+    '7.3'
+  )
+  fireEvent.click(toggle)
+  expect(dialog.queryByLabelText('Spending limit per key (USD)')).toBeNull()
+  const edit = {
+    title: 'Change limit',
+    action: { Op: 'limit', Key: 'key' },
+    defaults: { Limit: '7.3' },
+  }
+  const original = initialFields(edit)
+  expect(buildAction(edit, original, 'id')).toMatchObject({ Limit: 7300000 })
+  expect(
+    buildAction(edit, { ...original, Unlimited: 'yes' }, 'id')
+  ).toMatchObject({ Limit: 0, Unlimited: true })
+})
+
+it('requires a positive amount when restoring a cap', async () => {
+  const dialog = renderKeyDialog(undefined, '0')
+  const toggle = dialog.getByRole('switch', capSwitch)
+  expect(toggle).toBeChecked()
+  fireEvent.click(toggle)
+  fireEvent.change(dialog.getByLabelText('Spending limit per key (USD)'), {
+    target: { value: '0' },
+  })
+  fireEvent.click(dialog.getByRole('button', { name: 'Review and confirm' }))
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Amount must be greater than 0'
+  )
+  fireEvent.click(toggle)
+  expect(dialog.queryByRole('alert')).toBeNull()
+})
+
 it('keeps the same cap per key and sends only explicit model restrictions', () => {
   const values = {
     ...initialFields(keyEdit),
     Names: 'alpha\n \nbeta',
+    Unlimited: 'no',
     Limit: '7.3',
   }
   expect(buildAction(keyEdit, values, 'id')).toMatchObject({

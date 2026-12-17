@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "請填寫 1 至 20 個名稱，每個最多 100 位元組。",
     "Concurrency cannot exceed the customer limit.": "並行上限須為正整數且不可超過客戶上限。",
     "Separate IP addresses or CIDR ranges with commas.": "多個 IP 位址或 CIDR 網段請用逗號分隔。",
-    "Key issuance unavailable for this customer.": "目前無法為此客戶發放金鑰。"
+    "Key issuance unavailable for this customer.": "目前無法為此客戶發放金鑰。",
+    "No spending limit": "不限制",
+    "No cumulative spending limit": "不限制累計消費"
   }
 }

@@ -5,6 +5,7 @@ import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { formatNumber } from '@/lib/format'
 
@@ -24,6 +25,75 @@ type Props = {
   set: (key: string, value: string) => void
 }
 
+type LimitProps = Pick<Props, 'values' | 'set' | 'exchange'>
+
+function KeyAmount({
+  name: key,
+  values,
+  set,
+  exchange,
+}: LimitProps & { name: 'Limit' | 'Daily' | 'Monthly' }) {
+  const { t } = useTranslation()
+  const currency = useCustomerMoney(exchange)
+  const required = key === 'Limit'
+  const id = `key-${key}`
+  let cny = ''
+  try {
+    if (Number(values[key]) > 0) cny = currency.cny(fixed(values[key].trim()))
+  } catch {
+    // Incomplete decimals have no quote. Validate the amount on submit.
+  }
+  return (
+    <div className='grid min-w-0 content-start gap-1.5 text-sm'>
+      <label htmlFor={id}>
+        {required ? t('Spending limit per key (USD)') : t(labels[key])}
+      </label>
+      <Input
+        value={values[key]}
+        onChange={(event) => set(key, event.target.value)}
+        maxLength={32}
+        id={id}
+        required={required}
+        autoComplete='off'
+        inputMode='decimal'
+        placeholder={required ? '0.00' : t('No extra limit')}
+        aria-describedby={cny ? `${id}-cny` : undefined}
+      />
+      {cny && (
+        <span
+          id={`${id}-cny`}
+          className='text-muted-foreground text-xs tabular-nums'
+          aria-live='polite'
+        >
+          ≈ {cny}
+        </span>
+      )}
+    </div>
+  )
+}
+
+export function KeySpendingLimit(props: LimitProps) {
+  const { t } = useTranslation()
+  const unlimited = props.values.Unlimited === 'yes'
+  return (
+    <div className='grid min-w-0 content-start gap-3 text-sm'>
+      <div className='flex items-center gap-2'>
+        <Switch
+          id='key-unlimited'
+          checked={unlimited}
+          onCheckedChange={(checked) =>
+            props.set('Unlimited', checked ? 'yes' : 'no')
+          }
+        />
+        <label htmlFor='key-unlimited'>
+          {t('No cumulative spending limit')}
+        </label>
+      </div>
+      {!unlimited && <KeyAmount {...props} name='Limit' />}
+    </div>
+  )
+}
+
 export function IssueKeyFields(props: Props) {
   const { t } = useTranslation()
   const { agency, customer, values, advanced, set } = props
@@ -40,41 +110,6 @@ export function IssueKeyFields(props: Props) {
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
     ) => set(key, event.target.value),
   })
-  function amount(key: 'Limit' | 'Daily' | 'Monthly') {
-    const required = key === 'Limit'
-    const id = `key-${key}`
-    let cny = ''
-    try {
-      if (Number(values[key]) > 0) cny = currency.cny(fixed(values[key].trim()))
-    } catch {
-      // Incomplete decimals have no quote. Validate the amount on submit.
-    }
-    return (
-      <div className='grid min-w-0 content-start gap-1.5 text-sm'>
-        <label htmlFor={id}>
-          {required ? t('Spending limit per key (USD)') : t(labels[key])}
-        </label>
-        <Input
-          {...field(key)}
-          id={id}
-          required={required}
-          autoComplete='off'
-          inputMode='decimal'
-          placeholder={required ? '0.00' : t('No extra limit')}
-          aria-describedby={cny ? `${id}-cny` : undefined}
-        />
-        {cny && (
-          <span
-            id={`${id}-cny`}
-            className='text-muted-foreground text-xs tabular-nums'
-            aria-live='polite'
-          >
-            ≈ {cny}
-          </span>
-        )}
-      </div>
-    )
-  }
   return (
     <>
       <div className='col-span-full grid min-w-0 gap-1.5 text-sm'>
@@ -93,7 +128,7 @@ export function IssueKeyFields(props: Props) {
           autoComplete='off'
         />
       </div>
-      {amount('Limit')}
+      <KeySpendingLimit values={values} set={set} exchange={props.exchange} />
       <div className='min-w-0 space-y-2 text-sm'>
         <p className='text-muted-foreground'>{t('Customer balance')}</p>
         <p className='font-semibold wrap-anywhere tabular-nums'>
@@ -178,8 +213,18 @@ export function IssueKeyFields(props: Props) {
               placeholder={t('No extra limit')}
             />
           </label>
-          {amount('Daily')}
-          {amount('Monthly')}
+          <KeyAmount
+            values={values}
+            set={set}
+            exchange={props.exchange}
+            name='Daily'
+          />
+          <KeyAmount
+            values={values}
+            set={set}
+            exchange={props.exchange}
+            name='Monthly'
+          />
           <label className='grid min-w-0 content-start gap-1.5 text-sm'>
             {t('Expires at')}
             <Input {...field('Expires')} type='datetime-local' />

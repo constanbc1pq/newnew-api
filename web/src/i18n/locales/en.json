@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "Use 1 to 20 names, up to 100 bytes each.",
     "Concurrency cannot exceed the customer limit.": "Concurrency cannot exceed the customer limit.",
     "Separate IP addresses or CIDR ranges with commas.": "Separate IP addresses or CIDR ranges with commas.",
-    "Key issuance unavailable for this customer.": "Key issuance unavailable for this customer."
+    "Key issuance unavailable for this customer.": "Key issuance unavailable for this customer.",
+    "No spending limit": "No spending limit",
+    "No cumulative spending limit": "No cumulative spending limit"
   }
 }

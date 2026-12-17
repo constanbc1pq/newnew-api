@@ -25,7 +25,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { fingerprint, sendRiver } from './api'
 import { ConnectionGuide } from './ConnectionGuide'
 import { CustomerFields, CustomerCreated } from './CustomerFields'
-import { IssueKeyFields } from './IssueKeyFields'
+import { IssueKeyFields, KeySpendingLimit } from './IssueKeyFields'
 import {
   buildAction,
   customerError,
@@ -36,6 +36,7 @@ import {
   inputSchema,
   initialFields,
   keyNames,
+  keyLimit,
   labels,
   options,
   quote,
@@ -190,6 +191,8 @@ export function ActionDialog(props: Props) {
   const wallet = usesWallet(edit.action.Op)
   const receipt = edit.action.Op === 'receipt'
   const issuing = edit.action.Op === 'issue'
+  const changingLimit = edit.action.Op === 'limit'
+  const keyForm = issuing || changingLimit
   const target = issuing
     ? a?.Customers[String(edit.action.Customer)]
     : undefined
@@ -226,6 +229,10 @@ export function ActionDialog(props: Props) {
     resolver: zodResolver(inputSchema),
     defaultValues: defaults,
   })
+  const setKeyField = (key: string, value: string) => {
+    form.setValue(key, value, { shouldDirty: true })
+    form.clearErrors(key === 'Unlimited' ? 'Limit' : key)
+  }
   const fields = fieldsFor(edit.action)
   const values = useWatch({ control: form.control })
   const topUp = customer
@@ -383,10 +390,20 @@ export function ActionDialog(props: Props) {
   const submit = form.handleSubmit(
     (data) => {
       if (mutation.isPending || blocked || issueBlocked || data.Upload) return
+      if (keyForm) {
+        try {
+          keyLimit(data)
+        } catch (err) {
+          form.setError('Limit', {
+            message: err instanceof Error ? err.message : 'Invalid input',
+          })
+          return
+        }
+      }
       if (issuing && a && target) {
         const error = issueError(a, target, data)
         if (error) {
-          if (!['Names', 'Limit'].includes(error.key)) toggle(true)
+          if (error.key !== 'Names') toggle(true)
           form.setError(error.key, { message: error.message })
           return
         }
@@ -466,7 +483,7 @@ export function ActionDialog(props: Props) {
           contentClassName={policy ? 'sm:max-w-3xl' : undefined}
         >
           <form
-            noValidate={policy || customerForm || issuing}
+            noValidate={policy || customerForm || keyForm}
             className='grid gap-4 sm:grid-cols-2'
             onSubmit={submit}
           >
@@ -539,11 +556,17 @@ export function ActionDialog(props: Props) {
                 values={form.getValues()}
                 advanced={advanced}
                 toggle={() => toggle(!advanced)}
-                set={(key, value) => {
-                  form.setValue(key, value, { shouldDirty: true })
-                  form.clearErrors(key)
-                }}
+                set={setKeyField}
               />
+            )}
+            {changingLimit && (
+              <div className='col-span-full'>
+                <KeySpendingLimit
+                  values={form.getValues()}
+                  set={setKeyField}
+                  exchange={exchange}
+                />
+              </div>
             )}
             {receipt && a && customer && (
               <TopUpFields
@@ -585,7 +608,7 @@ export function ActionDialog(props: Props) {
               </p>
             )}
             {!policy &&
-              !issuing &&
+              !keyForm &&
               !customerForm &&
               !wallet &&
               !receipt &&
@@ -655,7 +678,7 @@ export function ActionDialog(props: Props) {
                   </label>
                 )
               })}
-            {!receipt && !issuing && (
+            {!receipt && !keyForm && (
               <div className='col-span-full'>
                 <Preview
                   values={inputSchema.safeParse(values).data ?? {}}
@@ -664,7 +687,7 @@ export function ActionDialog(props: Props) {
                 />
               </div>
             )}
-            {(policy || issuing) &&
+            {(policy || keyForm) &&
               Object.entries(form.formState.errors).map(([key, issue]) => (
                 <p
                   key={key}

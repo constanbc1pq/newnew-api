@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "名前は1〜20個、各100バイト以内で入力してください。",
     "Concurrency cannot exceed the customer limit.": "同時実行数は顧客の上限以下の正の整数にしてください。",
     "Separate IP addresses or CIDR ranges with commas.": "IP アドレスまたは CIDR 範囲をカンマで区切ってください。",
-    "Key issuance unavailable for this customer.": "この顧客には現在キーを発行できません。"
+    "Key issuance unavailable for this customer.": "この顧客には現在キーを発行できません。",
+    "No spending limit": "上限なし",
+    "No cumulative spending limit": "累計利用額の上限なし"
   }
 }

@@ -504,7 +504,7 @@ export function Keys(props: PanelProps) {
                 k.Name,
                 `••••${k.Mask}`,
                 money(k.Spent),
-                money(k.Limit),
+                k.Limit === 0 ? t('No spending limit') : money(k.Limit),
                 formatTimestamp(k.Expires),
                 k.Enabled ? t('Enabled') : t('Disabled'),
               ],

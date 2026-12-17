@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "Укажите от 1 до 20 имён длиной до 100 байт каждое.",
     "Concurrency cannot exceed the customer limit.": "Число одновременных запросов не может превышать лимит клиента.",
     "Separate IP addresses or CIDR ranges with commas.": "Разделяйте IP-адреса или диапазоны CIDR запятыми.",
-    "Key issuance unavailable for this customer.": "Выпуск ключей для этого клиента недоступен."
+    "Key issuance unavailable for this customer.": "Выпуск ключей для этого клиента недоступен.",
+    "No spending limit": "Без ограничений",
+    "No cumulative spending limit": "Не ограничивать общие расходы"
   }
 }

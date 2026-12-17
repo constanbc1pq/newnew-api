@@ -8002,6 +8002,8 @@
     "Use 1 to 20 names, up to 100 bytes each.": "Saisissez entre 1 et 20 noms de 100 octets maximum chacun.",
     "Concurrency cannot exceed the customer limit.": "La concurrence ne peut pas dépasser la limite du client.",
     "Separate IP addresses or CIDR ranges with commas.": "Séparez les adresses IP ou plages CIDR par des virgules.",
-    "Key issuance unavailable for this customer.": "Impossible de créer des clés pour ce client."
+    "Key issuance unavailable for this customer.": "Impossible de créer des clés pour ce client.",
+    "No spending limit": "Sans plafond",
+    "No cumulative spending limit": "Ne pas plafonner les dépenses cumulées"
   }
 }

@@ -35,12 +35,9 @@ export function issueError(
   ) {
     return { key: 'Names', message: 'Use 1 to 20 names, up to 100 bytes each.' }
   }
-  for (const key of ['Limit', 'Daily', 'Monthly']) {
+  for (const key of ['Daily', 'Monthly']) {
     try {
-      const amount = fixed(v[key].trim() || '0')
-      if (key === 'Limit' && !amount) {
-        return { key, message: 'Amount must be greater than 0' }
-      }
+      fixed(v[key].trim() || '0')
     } catch {
       return { key, message: 'Invalid amount or precision' }
     }
