@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "Separate IP addresses or CIDR ranges with commas.",
     "Key issuance unavailable for this customer.": "Key issuance unavailable for this customer.",
     "No spending limit": "No spending limit",
-    "No cumulative spending limit": "No cumulative spending limit"
+    "No cumulative spending limit": "No cumulative spending limit",
+    "API key rotated": "API key rotated",
+    "Save your API key now": "Save your API key now",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "Full keys cannot be viewed after closing. Store them securely and never share screenshots.",
+    "Copy connection details (includes API key)": "Copy connection details (includes API key)",
+    "I have saved my keys": "I have saved my keys",
+    "Copy failed. Reveal the key and copy it manually.": "Copy failed. Reveal the key and copy it manually.",
+    "Have you saved all your keys?": "Have you saved all your keys?",
+    "Close anyway": "Close anyway"
   }
 }

@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "多個 IP 位址或 CIDR 網段請用逗號分隔。",
     "Key issuance unavailable for this customer.": "目前無法為此客戶發放金鑰。",
     "No spending limit": "不限制",
-    "No cumulative spending limit": "不限制累計消費"
+    "No cumulative spending limit": "不限制累計消費",
+    "API key rotated": "API 金鑰已輪替",
+    "Save your API key now": "請立即儲存金鑰",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "關閉後將無法再次查看完整金鑰。請妥善保管，切勿截圖或公開分享。",
+    "Copy connection details (includes API key)": "複製連線資訊（含目前金鑰）",
+    "I have saved my keys": "已儲存，關閉",
+    "Copy failed. Reveal the key and copy it manually.": "複製失敗，請顯示金鑰後手動複製。",
+    "Have you saved all your keys?": "已儲存所有金鑰嗎？",
+    "Close anyway": "仍要關閉"
   }
 }

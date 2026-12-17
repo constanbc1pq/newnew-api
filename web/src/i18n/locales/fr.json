@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "Séparez les adresses IP ou plages CIDR par des virgules.",
     "Key issuance unavailable for this customer.": "Impossible de créer des clés pour ce client.",
     "No spending limit": "Sans plafond",
-    "No cumulative spending limit": "Ne pas plafonner les dépenses cumulées"
+    "No cumulative spending limit": "Ne pas plafonner les dépenses cumulées",
+    "API key rotated": "Clé API renouvelée",
+    "Save your API key now": "Enregistrez votre clé API maintenant",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "Une fois cette fenêtre fermée, les clés complètes ne seront plus visibles. Conservez-les en lieu sûr et ne partagez pas de captures d’écran.",
+    "Copy connection details (includes API key)": "Copier les paramètres avec la clé API",
+    "I have saved my keys": "Clés enregistrées, fermer",
+    "Copy failed. Reveal the key and copy it manually.": "Échec de la copie. Affichez la clé et copiez-la manuellement.",
+    "Have you saved all your keys?": "Avez-vous enregistré toutes vos clés ?",
+    "Close anyway": "Fermer quand même"
   }
 }

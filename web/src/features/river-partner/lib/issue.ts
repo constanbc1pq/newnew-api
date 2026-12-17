@@ -83,3 +83,8 @@ export function issueError(
     return { key: 'Models', message: 'Select 1 to 256 available models' }
   }
 }
+
+export function gatewayURL(gateway: string) {
+  const base = gateway.replace(/\/+$/, '')
+  return base.endsWith('/v1') ? base : `${base}/v1`
+}

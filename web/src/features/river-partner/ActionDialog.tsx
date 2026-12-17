@@ -23,9 +23,9 @@ import {
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { fingerprint, sendRiver } from './api'
-import { ConnectionGuide } from './ConnectionGuide'
 import { CustomerFields, CustomerCreated } from './CustomerFields'
 import { IssueKeyFields, KeySpendingLimit } from './IssueKeyFields'
+import { KeyDelivery } from './KeyDelivery'
 import {
   buildAction,
   customerError,
@@ -106,24 +106,37 @@ function Delivery(props: {
   close: () => void
 }) {
   const { t } = useTranslation()
-  const { key, invitation } = props.result
-  const [selected, setSelected] = useState(0)
-  const names = keyNames(props.edit.defaults?.Names || '')
-  const showing = props.result.keys?.[selected] ?? key
-  const customerAccount =
-    props.view.agency?.Customers[String(props.edit.action.Customer)]
-  const policy = Object.values(props.view.agency?.Keys ?? {}).find(
-    (k) => k.Customer === customerAccount?.ID && k.Mask === showing?.slice(-6)
-  )
-  const authorized =
-    customerAccount && props.view.agency
-      ? issueModels(props.view.agency, customerAccount)
-      : props.view.agency?.Models
-  const restricted =
-    policy?.Models ?? modelList(props.edit.defaults?.Models || '')
-  const models = restricted.length
-    ? authorized?.filter((m) => restricted.includes(m))
-    : authorized
+  const { key, keys, invitation } = props.result
+  const issued = keys?.length
+    ? keys
+    : [key].filter((value): value is string => !!value)
+  if (issued.length) {
+    const agency = props.view.agency
+    const account = agency?.Customers[String(props.edit.action.Customer)]
+    const rotated = props.edit.action.Op === 'rotate'
+    const policy = rotated
+      ? agency?.Keys[String(props.edit.action.Key)]
+      : undefined
+    const authorized = account && agency ? issueModels(agency, account) : []
+    const restricted =
+      policy?.Models ?? modelList(props.edit.defaults?.Models || '')
+    const models = restricted.length
+      ? authorized.filter((m) => restricted.includes(m))
+      : authorized
+    return (
+      <KeyDelivery
+        keys={issued}
+        names={
+          policy ? [policy.Name] : keyNames(props.edit.defaults?.Names || '')
+        }
+        customer={account?.Name || props.view.link?.Name}
+        rotated={rotated}
+        view={props.view}
+        models={models}
+        close={props.close}
+      />
+    )
+  }
   return (
     <Dialog
       open
@@ -133,49 +146,19 @@ function Delivery(props: {
       title={t('One-time delivery')}
       description={t('Save this now. It cannot be displayed again.')}
     >
-      <div className='space-y-3'>
-        {props.result.keys && props.result.keys.length > 1 && (
-          <NativeSelect
-            aria-label={t('Key')}
-            value={selected}
-            onChange={(e) => setSelected(Number(e.target.value))}
-          >
-            {props.result.keys.map((issued, i) => (
-              <NativeSelectOption key={issued.slice(-12)} value={i}>
-                {names[i] || String(i + 1)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
-        <div className='flex items-center gap-2'>
-          <code className='min-w-0 break-all'>{showing || invitation}</code>
-          <CopyButton value={showing || invitation || ''} />
-        </div>
-        {invitation && (
+      {invitation && (
+        <div className='space-y-3'>
+          <div className='flex items-center gap-2'>
+            <code className='min-w-0 break-all'>{invitation}</code>
+            <CopyButton value={invitation} />
+          </div>
           <QRCodeSVG
             value={invitation}
             size={168}
             title={t('Invitation QR code')}
           />
-        )}
-        {key && (
-          <>
-            <p>
-              {t('Available models')} · {models?.join(', ')}
-            </p>
-            <ConnectionGuide view={props.view} models={models} />
-            <CopyButton
-              size='sm'
-              variant='outline'
-              value={[props.view.gateway, showing, models?.join(', ')].join(
-                '\n'
-              )}
-            >
-              {t('Copy connection details')}
-            </CopyButton>
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </Dialog>
   )
 }
@@ -307,6 +290,7 @@ export function ActionDialog(props: Props) {
       if (
         response.image ||
         response.key ||
+        response.keys?.length ||
         response.invitation ||
         (edit.action.Op === 'customer' && response.customer)
       ) {

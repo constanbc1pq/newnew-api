@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "Phân tách các địa chỉ IP hoặc dải CIDR bằng dấu phẩy.",
     "Key issuance unavailable for this customer.": "Hiện không thể cấp khóa cho khách hàng này.",
     "No spending limit": "Không giới hạn",
-    "No cumulative spending limit": "Không giới hạn tổng chi tiêu"
+    "No cumulative spending limit": "Không giới hạn tổng chi tiêu",
+    "API key rotated": "Đã thay khóa API",
+    "Save your API key now": "Hãy lưu khóa API ngay",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "Sau khi đóng, bạn không thể xem lại toàn bộ khóa. Hãy lưu khóa ở nơi an toàn và không chia sẻ ảnh chụp màn hình.",
+    "Copy connection details (includes API key)": "Sao chép thông tin kết nối (gồm khóa API)",
+    "I have saved my keys": "Đã lưu khóa, đóng",
+    "Copy failed. Reveal the key and copy it manually.": "Sao chép thất bại. Hãy hiển thị khóa và sao chép thủ công.",
+    "Have you saved all your keys?": "Bạn đã lưu tất cả các khóa chưa?",
+    "Close anyway": "Vẫn đóng"
   }
 }

@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "Разделяйте IP-адреса или диапазоны CIDR запятыми.",
     "Key issuance unavailable for this customer.": "Выпуск ключей для этого клиента недоступен.",
     "No spending limit": "Без ограничений",
-    "No cumulative spending limit": "Не ограничивать общие расходы"
+    "No cumulative spending limit": "Не ограничивать общие расходы",
+    "API key rotated": "Ключ API заменён",
+    "Save your API key now": "Сохраните ключ API сейчас",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "После закрытия полные ключи больше не будут доступны. Храните их в безопасном месте и не отправляйте снимки экрана.",
+    "Copy connection details (includes API key)": "Скопировать настройки с ключом API",
+    "I have saved my keys": "Ключи сохранены, закрыть",
+    "Copy failed. Reveal the key and copy it manually.": "Не удалось скопировать. Покажите ключ и скопируйте его вручную.",
+    "Have you saved all your keys?": "Вы сохранили все ключи?",
+    "Close anyway": "Всё равно закрыть"
   }
 }

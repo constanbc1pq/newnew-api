@@ -8004,6 +8004,14 @@
     "Separate IP addresses or CIDR ranges with commas.": "IP アドレスまたは CIDR 範囲をカンマで区切ってください。",
     "Key issuance unavailable for this customer.": "この顧客には現在キーを発行できません。",
     "No spending limit": "上限なし",
-    "No cumulative spending limit": "累計利用額の上限なし"
+    "No cumulative spending limit": "累計利用額の上限なし",
+    "API key rotated": "API キーを更新しました",
+    "Save your API key now": "今すぐ API キーを保存してください",
+    "Full keys cannot be viewed after closing. Store them securely and never share screenshots.": "閉じるとキー全体を再表示できません。安全に保管し、スクリーンショットを共有しないでください。",
+    "Copy connection details (includes API key)": "接続情報をコピー（API キーを含む）",
+    "I have saved my keys": "保存してあるので閉じる",
+    "Copy failed. Reveal the key and copy it manually.": "コピーできませんでした。キーを表示して手動でコピーしてください。",
+    "Have you saved all your keys?": "すべてのキーを保存しましたか？",
+    "Close anyway": "このまま閉じる"
   }
 }

@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { CopyButton } from '@/components/copy-button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
+import { gatewayURL } from './lib/issue'
 import type { View } from './types'
 
-type Props = { view: View; models?: string[] | null }
+type Props = { view: View; models?: string[] | null; embedded?: boolean }
 export function ConnectionGuide(props: Props) {
   const { t } = useTranslation()
   const [choice, choose] = useState('')
@@ -14,8 +15,7 @@ export function ConnectionGuide(props: Props) {
   const models = props.models ?? []
   const model = models.includes(choice) ? choice : models[0]
   const paths = props.view.endpoints?.[model] ?? []
-  const base = props.view.gateway.replace(/\/+$/, '')
-  const v1 = base.endsWith('/v1') ? base : `${base}/v1`
+  const v1 = gatewayURL(props.view.gateway)
   const origin = v1.slice(0, -3)
   const chat = paths.includes('/v1/chat/completions')
   const responses = paths.includes('/v1/responses')
@@ -91,17 +91,22 @@ export function ConnectionGuide(props: Props) {
   }
   return (
     <section className='min-w-0 space-y-3 text-sm'>
-      <h3 className='font-medium'>{t('Connection guide')}</h3>
-      <div className='flex items-center gap-2'>
-        <code className='break-all'>{v1}</code>
-        <CopyButton value={v1} aria-label={t('Copy base URL')} />
-      </div>
+      {!props.embedded && (
+        <>
+          <h3 className='font-medium'>{t('Connection guide')}</h3>
+          <div className='flex items-center gap-2'>
+            <code className='break-all'>{v1}</code>
+            <CopyButton value={v1} aria-label={t('Copy base URL')} />
+          </div>
+        </>
+      )}
       {!model ? (
         <p>{t('No available models')}</p>
       ) : (
         <>
           <div className='flex flex-wrap gap-2'>
             <NativeSelect
+              className='max-w-full'
               aria-label={t('Available models')}
               value={model}
               onChange={(e) => {
@@ -116,6 +121,7 @@ export function ConnectionGuide(props: Props) {
               ))}
             </NativeSelect>
             <NativeSelect
+              className='max-w-full'
               aria-label={t('Client')}
               value={selected}
               onChange={(e) => select(e.target.value)}
