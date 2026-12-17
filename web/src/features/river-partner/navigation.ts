@@ -42,7 +42,10 @@ export const platformSections = {
 }
 export function canOpen(actor: Actor, section: string, platform: boolean) {
   if (platform) {
-    return actor.Role === 'platform' && Object.hasOwn(platformSections, section)
+    return (
+      actor.Role === 'platform' &&
+      (section === 'manage' || Object.hasOwn(platformSections, section))
+    )
   }
   if (!Object.hasOwn(partnerSections, section)) return false
   switch (actor.Role) {

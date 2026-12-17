@@ -1,9 +1,20 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
+
+import { useAuthStore } from '@/stores/auth-store'
 
 import { ConnectionGuide } from '../ConnectionGuide'
 import { CustomerFields, CustomerCreated } from '../CustomerFields'
 import { Customers } from '../Customers'
+import { RiverWorkspace } from '../index'
 import {
   initialFields,
   buildAction,
@@ -13,6 +24,7 @@ import {
 import { purchaseQuote, walletPayload } from '../lib/wallet'
 import { canOpen, partnerSections } from '../navigation'
 import { Orders } from '../Orders'
+import { Settings } from '../Settings'
 import type { PanelProps } from '../types'
 
 const props: PanelProps = {
@@ -347,4 +359,164 @@ it('restricts wallet controls to the selected role', () => {
   )
   expect(screen.getByText('Grant credit')).toBeTruthy()
   expect(screen.queryByText('Offline purchase')).toBeNull()
+})
+
+it('opens a specific management page from the list and returns to the list', async () => {
+  const actor = { ...props.data.actor, Role: 'platform' }
+  expect(canOpen(props.data.actor, 'manage', true)).toBe(false)
+  const client = new QueryClient()
+  const uid = useAuthStore.getState().auth.user?.id
+  const view = {
+    ...props.data,
+    actor,
+    agencies: [
+      {
+        ID: 17,
+        Name: 'Partner Z',
+        Owner: 3,
+        State: 'active',
+        Available: 0,
+        Count: 0,
+      },
+    ],
+  }
+  client.setQueryData(['river', uid, 'identity'], actor)
+  client.setQueryData(['river', uid, 'view', 0, 0], view)
+  client.setQueryData(['river', uid, 'view', 17, 0], {
+    ...view,
+    agency: {
+      ...props.a,
+      ID: 17,
+      Name: 'Partner Z',
+      Group: 'retail',
+      Plan: 'Custom',
+      Available: 500000000,
+      Models: ['model-a', 'model-b'],
+      Rates: { 'model-b': 12345 },
+    },
+  })
+  const root = createRootRoute()
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: '/dashboard/resellers/$page',
+    validateSearch: (search: Record<string, unknown>) => ({
+      agency: typeof search.agency === 'number' ? search.agency : undefined,
+    }),
+    component: function Workspace() {
+      const { page } = route.useParams()
+      const { agency } = route.useSearch()
+      return (
+        <RiverWorkspace
+          key={page}
+          section={page}
+          platform
+          initialAgency={agency}
+        />
+      )
+    },
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({
+      initialEntries: ['/dashboard/resellers/list'],
+    }),
+  })
+  const screenView = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  try {
+    const manage = await screen.findByText('Manage', {}, { timeout: 5000 })
+    expect(manage.closest('a')).toHaveAttribute(
+      'href',
+      '/dashboard/resellers/manage?agency=17'
+    )
+    fireEvent.click(manage)
+    expect(
+      await screen.findByRole(
+        'button',
+        { name: 'Wholesale pricing' },
+        { timeout: 5000 }
+      )
+    ).toBeInTheDocument()
+    const title = screen.getByRole('heading', { name: /Partner Z/ })
+    expect(within(title).getByText('active')).toBeVisible()
+    expect(screen.getByText('Partner Z')).toHaveAttribute('title', 'Partner Z')
+    expect(screen.getByText('Not set')).toBeVisible()
+    expect(screen.getByText('retail')).toBeVisible()
+    const models = screen.getByRole('list', { name: 'Available models' })
+    expect(models).toHaveClass('flex-wrap')
+    const [base, override] = within(models).getAllByRole('listitem')
+    expect(base).toHaveTextContent('1×')
+    expect(override).toHaveTextContent('1.2345×')
+    for (const [label, page] of [
+      ['End customers', 'customers'],
+      ['Customer usage', 'usage'],
+      ['Procurement wallet', 'orders'],
+    ]) {
+      expect(screen.getByText(label).closest('a')).toHaveAttribute(
+        'href',
+        `/dashboard/resellers/${page}?agency=17`
+      )
+    }
+    expect(screen.getByRole('region', { name: 'Overview' })).toHaveClass(
+      'grid-cols-1',
+      '@min-[52rem]:grid-cols-3'
+    )
+    expect(
+      screen.getByRole('button', { name: 'Reseller status' })
+    ).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Enable reseller' })).toBeNull()
+    fireEvent.click(screen.getByText('Reseller list'))
+    expect(
+      await screen.findByText('Manage', {}, { timeout: 5000 })
+    ).toBeInTheDocument()
+  } finally {
+    screenView.unmount()
+    client.clear()
+  }
+})
+
+it('keeps management read-only after termination and wraps long model names', async () => {
+  const client = new QueryClient()
+  const root = createRootRoute({
+    component: () => (
+      <Settings
+        {...props}
+        section='manage'
+        data={{
+          ...props.data,
+          actor: { ...props.data.actor, Role: 'platform' },
+        }}
+        a={{
+          ...props.a,
+          State: 'terminated',
+          Models: ['long-name-'.repeat(15)],
+        }}
+      />
+    ),
+  })
+  const router = createRouter({
+    routeTree: root,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  try {
+    expect(screen.getByText('long-name-'.repeat(15))).toHaveClass(
+      'wrap-anywhere'
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Wholesale pricing' })
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reseller status' })).toBeNull()
+  } finally {
+    view.unmount()
+    client.clear()
+  }
 })

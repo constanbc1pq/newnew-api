@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 
 import { Grid } from './Grid'
 import { limitDefaults, money, balances } from './lib/balances'
+import { ResellerDetails } from './ResellerDetails'
 import type { PanelProps } from './types'
 
 export function Settings(props: PanelProps) {
@@ -267,6 +268,60 @@ export function Settings(props: PanelProps) {
       </>
     )
   }
+  const pricingAction = a.State !== 'terminated' && (
+    <Button
+      size={section === 'manage' ? 'sm' : 'default'}
+      onClick={() =>
+        edit({
+          title: 'Wholesale pricing',
+          action: { Op: 'policy' },
+          defaults: {
+            ...limitDefaults(a),
+            ProcurementInstructions: a.ProcurementInstructions,
+            Group: a.Group,
+            Rate: String(a.Wholesale / 10000),
+            Contact: a.Contact,
+            Plan: a.Plan,
+            Threshold: String(a.Threshold / 1e6),
+            CustomerLimit: String(a.CustomerLimit),
+            AllowBrand: a.AllowBrand ? 'yes' : 'no',
+            AllowPayments: a.AllowPayments ? 'yes' : 'no',
+            Rates: Object.entries(a.Rates ?? {})
+              .map(([key, value]) => `${key}=${value / 10000}`)
+              .join(', '),
+          },
+        })
+      }
+    >
+      {t('Wholesale pricing')}
+    </Button>
+  )
+  const statusAction = a.State !== 'terminated' && (
+    <Button
+      size={section === 'manage' ? 'sm' : 'default'}
+      variant='outline'
+      onClick={() =>
+        edit({
+          title: 'Reseller status',
+          action: { Op: 'agencyStatus' },
+          defaults: { State: a.State },
+        })
+      }
+    >
+      {t('Reseller status')}
+      {section !== 'manage' && ` · ${t(a.State)}`}
+    </Button>
+  )
+  if (section === 'manage') {
+    return (
+      <ResellerDetails
+        a={a}
+        data={data}
+        pricingAction={pricingAction || null}
+        statusAction={statusAction || null}
+      />
+    )
+  }
   return (
     <div className='space-y-4'>
       <p>
@@ -281,43 +336,8 @@ export function Settings(props: PanelProps) {
         <p>{t('terminated')}</p>
       ) : (
         <div className='flex flex-wrap gap-2'>
-          <Button
-            onClick={() =>
-              edit({
-                title: 'Wholesale pricing',
-                action: { Op: 'policy' },
-                defaults: {
-                  ...limitDefaults(a),
-                  ProcurementInstructions: a.ProcurementInstructions,
-                  Group: a.Group,
-                  Rate: String(a.Wholesale / 10000),
-                  Contact: a.Contact,
-                  Plan: a.Plan,
-                  Threshold: String(a.Threshold / 1e6),
-                  CustomerLimit: String(a.CustomerLimit),
-                  AllowBrand: a.AllowBrand ? 'yes' : 'no',
-                  AllowPayments: a.AllowPayments ? 'yes' : 'no',
-                  Rates: Object.entries(a.Rates ?? {})
-                    .map(([key, value]) => `${key}=${value / 10000}`)
-                    .join(', '),
-                },
-              })
-            }
-          >
-            {t('Wholesale pricing')}
-          </Button>
-          <Button
-            variant='outline'
-            onClick={() =>
-              edit({
-                title: 'Reseller status',
-                action: { Op: 'agencyStatus' },
-                defaults: { State: a.State },
-              })
-            }
-          >
-            {t('Reseller status')} · {t(a.State)}
-          </Button>
+          {pricingAction}
+          {statusAction}
         </div>
       )}
     </div>

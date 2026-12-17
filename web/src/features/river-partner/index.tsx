@@ -7,6 +7,15 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { LoadingState } from '@/components/loading-state'
+import { StatusBadge, type StatusVariant } from '@/components/status-badge'
+import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '@/lib/api'
@@ -23,6 +32,13 @@ import { Reports } from './Reports'
 import { Settings } from './Settings'
 import type { Edit, View, PanelProps } from './types'
 import { UsageReport } from './UsageReport'
+
+const statusTones: Record<string, StatusVariant> = {
+  active: 'success',
+  paused: 'warning',
+  frozen: 'danger',
+  terminated: 'neutral',
+}
 
 function UsageLink(props: { agency?: number }) {
   const { t } = useTranslation()
@@ -108,7 +124,7 @@ function BusinessPanel(props: PanelProps) {
       )}
       {(['orders', 'transfers', 'wallet', 'reconciliation'].includes(section) ||
         (customer && tab === 'orders')) && <Orders {...props} />}
-      {(['staff', 'branding', 'payments', 'list'].includes(section) ||
+      {(['staff', 'branding', 'payments', 'list', 'manage'].includes(section) ||
         (admin && section === 'pricing')) && <Settings {...props} />}
       {(section === 'usage' || (customer && tab === 'usage')) && (
         <UsageReport
@@ -207,6 +223,20 @@ export function RiverWorkspace(props: Props) {
   ) {
     return <ErrorState title={t('Access denied')} />
   }
+  const managing = admin && props.section === 'manage'
+  if (
+    managing &&
+    (!a || !props.initialAgency || a.ID !== props.initialAgency)
+  ) {
+    return (
+      <Navigate
+        to='/dashboard/resellers/$page'
+        params={{ page: 'list' }}
+        search={{}}
+        replace
+      />
+    )
+  }
   const sections: Record<string, string> = admin
     ? platformSections
     : partnerSections
@@ -226,7 +256,48 @@ export function RiverWorkspace(props: Props) {
   const agencies = data.agencies ?? []
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t(title)}</SectionPageLayout.Title>
+      <SectionPageLayout.Breadcrumb>
+        {managing ? (
+          <Breadcrumb aria-label={t('Reseller management')}>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink
+                  render={
+                    <Link
+                      to='/dashboard/resellers/$page'
+                      params={{ page: 'list' }}
+                      search={{}}
+                    />
+                  }
+                >
+                  {t('Reseller list')}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{t('Reseller management')}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        ) : null}
+      </SectionPageLayout.Breadcrumb>
+      <SectionPageLayout.Title>
+        {managing && a ? (
+          <span className='flex min-w-0 items-center gap-3'>
+            <span title={a.Name} className='min-w-0 truncate'>
+              {a.Name}
+            </span>
+            <StatusBadge
+              label={t(a.State)}
+              variant={statusTones[a.State] ?? 'neutral'}
+              copyable={false}
+              className='shrink-0'
+            />
+          </span>
+        ) : (
+          t(title)
+        )}
+      </SectionPageLayout.Title>
       <SectionPageLayout.Actions>
         {admin && props.section === 'overview' && <UsageLink agency={agency} />}
         {['overview', 'reports'].includes(props.section) && !invite && (
@@ -250,7 +321,7 @@ export function RiverWorkspace(props: Props) {
             ))}
           </NativeSelect>
         )}
-        {admin && props.section !== 'plans' && (
+        {admin && !managing && props.section !== 'plans' && (
           <NativeSelect
             value={String(agency)}
             aria-label={t('Reseller')}
@@ -394,13 +465,29 @@ export function RiverWorkspace(props: Props) {
                     ],
                     actions: (
                       <>
-                        <Button
-                          variant='outline'
-                          size='sm'
-                          onClick={() => select(item.ID)}
-                        >
-                          {t('Select')}
-                        </Button>
+                        {['overview', 'list'].includes(props.section) ? (
+                          <Button
+                            variant='outline'
+                            size='sm'
+                            render={
+                              <Link
+                                to='/dashboard/resellers/$page'
+                                params={{ page: 'manage' }}
+                                search={{ agency: item.ID }}
+                              />
+                            }
+                          >
+                            {t('Manage')}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant='outline'
+                            size='sm'
+                            onClick={() => select(item.ID)}
+                          >
+                            {t('Select')}
+                          </Button>
+                        )}
                         {['overview', 'list'].includes(props.section) && (
                           <>
                             <UsageLink agency={item.ID} />
@@ -496,6 +583,37 @@ export function RiverWorkspace(props: Props) {
                 <EmptyState title={t('Select reseller')} />
               )}
             </>
+          )}
+          {managing && a && !a.V2 && (
+            <div className='flex flex-wrap gap-2'>
+              <Button
+                variant='outline'
+                size='sm'
+                render={
+                  <Link
+                    to='/dashboard/resellers/$page'
+                    params={{ page: 'customers' }}
+                    search={{ agency: a.ID }}
+                  />
+                }
+              >
+                {t('End customers')}
+              </Button>
+              <UsageLink agency={a.ID} />
+              <Button
+                variant='outline'
+                size='sm'
+                render={
+                  <Link
+                    to='/dashboard/resellers/$page'
+                    params={{ page: 'orders' }}
+                    search={{ agency: a.ID }}
+                  />
+                }
+              >
+                {t('Procurement wallet')}
+              </Button>
+            </div>
           )}
           {a && props.section !== 'plans' && (
             <BusinessPanel
