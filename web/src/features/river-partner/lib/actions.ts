@@ -353,6 +353,9 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
   }
   if ('Name' in action && !action.Name) throw new Error('Name is required')
   if ('UserID' in action && !action.UserID) throw new Error('Invalid input')
+  if (action.Op === 'customer' && values.AccountMode !== 'link') {
+    action.Login = values.Login?.trim() || values.Name?.trim()
+  }
   if (action.Op === 'customer' && values.AccountMode === 'link') {
     action.Op = 'linkCustomer'
     action.UserID = fixed(values.MatchedUser, 0)
@@ -462,12 +465,22 @@ export function validRetailRate(value: string) {
   )
 }
 
+export function validCustomerLogin(value?: string) {
+  return !!value && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{2,19}$/.test(value)
+}
 export function customerError(op: string, agency: Agency, v: Fields) {
   if (op === 'customer' && v.AccountMode === 'link' && !v.MatchedUser) {
     return 'Find an eligible account first'
   }
   if (['customer', 'customerProfile'].includes(op) && !v.Name?.trim()) {
     return 'Enter a customer name'
+  }
+  if (
+    op === 'customer' &&
+    v.AccountMode !== 'link' &&
+    !validCustomerLogin(v.Login?.trim() || v.Name?.trim())
+  ) {
+    return 'Invalid customer login'
   }
   if (v.Rate !== undefined && !validRetailRate(v.Rate)) {
     return 'Enter a retail multiplier from 1 to 100 with up to 4 decimal places.'

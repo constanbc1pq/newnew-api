@@ -21,6 +21,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '@/lib/api'
 
 import { ActionDialog } from './ActionDialog'
+import { ActivationPanel } from './ActivationPanel'
 import { useRiverIdentity, useRiverView, sendRiver } from './api'
 import { Customers, Keys, CustomerDefaults } from './Customers'
 import { Grid } from './Grid'
@@ -96,6 +97,20 @@ function BusinessPanel(props: PanelProps) {
             {a.Customers[customer].Name} · {customer} ·{' '}
             {a.Customers[customer].Enabled ? t('Enabled') : t('Disabled')}
           </h2>
+          {tab === 'overview' &&
+            a.Customers[customer].UserID > 0 &&
+            !a.Customers[customer].Transferred &&
+            (data.actor.Role === 'owner' ||
+              data.actor.Role === 'sales' ||
+              data.actor.Permissions?.includes('create')) && (
+              <ActivationPanel
+                key={customer}
+                agency={a.ID}
+                customer={customer}
+                user={a.Customers[customer].UserID}
+                manage={() => setTab('keys')}
+              />
+            )}
           <div className='flex flex-wrap gap-2'>
             {tabs.map(([key, label]) => (
               <Button

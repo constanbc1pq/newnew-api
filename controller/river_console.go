@@ -25,20 +25,20 @@ type riverPayload struct {
 	Action         json.RawMessage
 }
 type riverAction struct {
-	Currency                 string
-	Exchange                 int64
-	Note                     string
-	Threshold, Daily         int64
-	Enabled                  bool
-	Group, Search            string
-	Models                   []string
-	Offset                   int
-	Names                    []string
-	Reference                string
-	Op, ID, Customer, Method string
-	Target                   int64
-	UserID                   int
-	Amount                   int64
+	Currency                   string
+	Exchange                   int64
+	Note                       string
+	Threshold, Daily           int64
+	Enabled                    bool
+	Group, Search, Name, Login string
+	Models                     []string
+	Offset                     int
+	Names                      []string
+	Reference                  string
+	Op, ID, Customer, Method   string
+	Target                     int64
+	UserID                     int
+	Amount                     int64
 }
 
 func RiverConsole(c *gin.Context) {
@@ -71,6 +71,27 @@ func RiverConsole(c *gin.Context) {
 	}
 	cmd := service.RiverCommand{IncludeRoute: x.Op == "view" && request.Before == 0, UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
 	switch x.Op {
+	case "customerAccount":
+		if x.Customer == "" {
+			common.ApiErrorT(c, "Invalid input")
+			return
+		}
+		raw, info, err := service.RiverConsole(c.Request.Context(), cmd)
+		if err != nil || info.CustomerUserID <= 0 {
+			common.ApiErrorT(c, "Access denied")
+			return
+		}
+		var details map[string]any
+		user, err := model.GetUserById(info.CustomerUserID, false)
+		if err != nil || common.Unmarshal(raw, &details) != nil || details == nil {
+			common.ApiErrorT(c, "Service unavailable")
+			return
+		}
+		delete(details, "factory")
+		details["username"] = user.Username
+		details["displayName"] = user.DisplayName
+		common.ApiSuccess(c, details)
+		return
 	case "linkLookup", "linkCustomer":
 		key := x.Search
 		if x.Op == "linkCustomer" {
@@ -235,7 +256,23 @@ func RiverConsole(c *gin.Context) {
 				cmd.Masks = append(cmd.Masks, cmd.Mask)
 			}
 		} else if ready.Ready {
-			cmd.CustomerUserID, err = model.CreateRiverCustomer()
+			login, name := strings.TrimSpace(x.Login), strings.TrimSpace(x.Name)
+			if x.Op == "attachCustomer" {
+				login = "client_" + common.GetUUID()[:12]
+				name = login
+			}
+			if login == "" {
+				login = name
+			}
+			if !riverUsername.MatchString(login) || name == "" || len(name) > 150 {
+				common.ApiErrorT(c, "Invalid customer login")
+				return
+			}
+			cmd.CustomerUserID, err = model.CreateRiverCustomer(login, name)
+			if errors.Is(err, model.ErrRiverLoginTaken) {
+				common.ApiErrorT(c, "Username is already taken")
+				return
+			}
 			if err != nil {
 				common.ApiErrorT(c, "Unable to prepare customer credentials")
 				return

@@ -107,11 +107,11 @@ func RiverActivate(c *gin.Context) {
 			common.ApiErrorT(c, "Unable to send a code. Try again later.")
 			return
 		}
-		common.ApiSuccess(c, gin.H{"agency": info.InviteAgency, "customer": info.InviteCustomer})
+		common.ApiSuccess(c, gin.H{"agency": info.InviteAgency, "customer": info.InviteCustomer, "username": managed.Username})
 		return
 	}
 	legal := system_setting.GetLegalSettings()
-	if (!input.Consent && (legal.UserAgreement != "" || legal.PrivacyPolicy != "")) || input.Step != "activate" || !riverUsername.MatchString(input.Username) || common.ValidateNewAccountPassword(input.Password) != nil {
+	if (!input.Consent && (legal.UserAgreement != "" || legal.PrivacyPolicy != "")) || input.Step != "activate" || (input.Username != "" && input.Username != managed.Username) || common.ValidateNewAccountPassword(input.Password) != nil {
 		common.ApiErrorT(c, "Invalid input")
 		return
 	}
@@ -126,7 +126,7 @@ func RiverActivate(c *gin.Context) {
 	}
 	cmd.Action = gin.H{"Op": "activateCustomer"}
 	cmd.CustomerUserID = info.CustomerUserID
-	err = model.ActivateRiverAccount(info.CustomerUserID, input.Username, email, input.Password, func() error {
+	err = model.ActivateRiverAccount(info.CustomerUserID, managed.Username, email, input.Password, func() error {
 		_, _, err := service.RiverConsole(c.Request.Context(), cmd)
 		return err
 	})

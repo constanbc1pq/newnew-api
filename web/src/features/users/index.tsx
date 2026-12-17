@@ -1,3 +1,4 @@
+import { useState } from 'react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -20,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 
+import { CustomerAccountDrawer } from './components/customer-account-drawer'
 import { UsersDeleteDialog } from './components/users-delete-dialog'
 import { UsersMutateDrawer } from './components/users-mutate-drawer'
 import { UsersPrimaryButtons } from './components/users-primary-buttons'
@@ -27,6 +29,11 @@ import { UsersProvider, useUsers } from './components/users-provider'
 import { UsersTable } from './components/users-table'
 
 function UsersContent() {
+  const [editing, setEditing] = useState<number>()
+  function closeUser() {
+    setEditing(undefined)
+    setOpen(null)
+  }
   const { t } = useTranslation()
   const { open, setOpen, currentRow } = useUsers()
 
@@ -42,12 +49,24 @@ function UsersContent() {
         </SectionPageLayout.Content>
       </SectionPageLayout>
 
-      <UsersMutateDrawer
-        key={open ?? 'closed'}
-        open={open === 'create' || open === 'update'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        currentRow={open === 'update' ? currentRow || undefined : undefined}
-      />
+      {open === 'update' &&
+      currentRow?.river?.Role === 'customer' &&
+      currentRow.river.CustomerID &&
+      editing !== currentRow.id ? (
+        <CustomerAccountDrawer
+          key={currentRow.id}
+          user={currentRow}
+          close={closeUser}
+          manage={() => setEditing(currentRow.id)}
+        />
+      ) : (
+        <UsersMutateDrawer
+          key={open ?? 'closed'}
+          open={open === 'create' || open === 'update'}
+          onOpenChange={(isOpen) => !isOpen && closeUser()}
+          currentRow={open === 'update' ? currentRow || undefined : undefined}
+        />
+      )}
       <UsersDeleteDialog />
     </>
   )

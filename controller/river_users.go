@@ -15,11 +15,11 @@ import (
 )
 
 type riverMembership struct {
-	Available                                     *int64 `json:"Available,omitempty"`
-	UserID                                        int
-	Agency                                        int64
-	Role, Name, State, CustomerName, AccountState string
-	Enabled, Pending                              bool
+	Available                                                 *int64 `json:"Available,omitempty"`
+	UserID                                                    int
+	Agency                                                    int64
+	Role, Name, State, CustomerID, CustomerName, AccountState string
+	Enabled, Pending                                          bool
 }
 
 type riverUserRow struct {

@@ -18,7 +18,11 @@ export function CustomerActivation({ invite }: { invite: string }) {
   const { status } = useStatus()
   const turnstile = useTurnstile()
   const [widget, reset] = useState(0)
-  const [identity, show] = useState<{ agency: string; customer: string }>()
+  const [identity, show] = useState<{
+    agency: string
+    customer: string
+    username: string
+  }>()
   const [email, changeEmail] = useState('')
   const [consent, agree] = useState(false)
   const [busy, pending] = useState(false)
@@ -31,7 +35,8 @@ export function CustomerActivation({ invite }: { invite: string }) {
   if (done) {
     return (
       <p role='status'>
-        {t('Account activated. Sign in with your new credentials.')}
+        {t('Account activated. Sign in with your new credentials.')}{' '}
+        <strong>{identity?.username}</strong>
       </p>
     )
   }
@@ -52,14 +57,13 @@ export function CustomerActivation({ invite }: { invite: string }) {
         ? { Step: 'send' }
         : {
             Step: 'activate',
-            Username: values.get('Username'),
             Code: values.get('Code'),
             Password: values.get('Password'),
             Consent: consent,
           }
       const { data } = await api.post<{
         success: boolean
-        data: { agency: string; customer: string }
+        data: { agency: string; customer: string; username: string }
         message: string
       }>(
         '/api/river/activate',
@@ -119,6 +123,8 @@ export function CustomerActivation({ invite }: { invite: string }) {
             {t('Reseller')} · {identity.agency}
             <br />
             {t('Customer')} · {identity.customer}
+            <br />
+            {t('Customer login')} · <strong>{identity.username}</strong>
           </p>
           <label className='grid gap-1.5'>
             {t('Verification code')}
@@ -142,22 +148,6 @@ export function CustomerActivation({ invite }: { invite: string }) {
           >
             {t('Resend code')}
           </Button>
-          <label className='grid gap-1.5'>
-            {t('Username')}
-            <Input
-              name='Username'
-              autoComplete='username'
-              required
-              minLength={3}
-              maxLength={20}
-              pattern='[a-zA-Z0-9_][a-zA-Z0-9_.\x2d]{2,19}'
-            />
-            <span className='text-muted-foreground text-xs'>
-              {t(
-                'Use 3–20 letters, digits, underscores, dots or hyphens. Start with a letter, digit or underscore.'
-              )}
-            </span>
-          </label>
           <label className='grid gap-1.5'>
             {t('Password')}
             <PasswordInput

@@ -240,20 +240,23 @@ export function Customers(props: PanelProps) {
             {t('Issue key')}
           </Button>
         )}
-        {c.Enabled && canCreate && data.accountStates?.[c.ID] !== 'active' && (
-          <Button
-            size='sm'
-            variant='outline'
-            onClick={() =>
-              edit({
-                title: 'Reissue activation link',
-                action: { Op: 'invitation', Customer },
-              })
-            }
-          >
-            {t('Reissue activation link')}
-          </Button>
-        )}
+        {!props.customer &&
+          c.Enabled &&
+          canCreate &&
+          data.accountStates?.[c.ID] === 'inactive' && (
+            <Button
+              size='sm'
+              variant='outline'
+              onClick={() =>
+                edit({
+                  title: 'Reissue activation link',
+                  action: { Op: 'invitation', Customer },
+                })
+              }
+            >
+              {t('Reissue activation link')}
+            </Button>
+          )}
         {owner && (
           <>
             <Button
@@ -273,7 +276,7 @@ export function Customers(props: PanelProps) {
             >
               {c.Enabled ? t('Disable') : t('Enable')}
             </Button>
-            {props.customer && (
+            {props.customer && data.accountStates?.[c.ID] === 'inactive' && (
               <Button
                 size='sm'
                 variant='ghost'

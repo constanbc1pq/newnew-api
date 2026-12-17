@@ -21,9 +21,31 @@ func IsRiverCustomerGroup(group string) bool {
 
 // A customer owns the tokens even before its contact claims dashboard access.
 // It has no password, linked identity or usable personal wallet.
-func CreateRiverCustomer() (int, error) {
-	u := User{Username: "rf" + common.GetUUID()[:18], DisplayName: "RIVER", Group: RiverCustomerGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: common.GetUUID(), CreatedAt: common.GetTimestamp()}
+var ErrRiverLoginTaken = errors.New("Username is already taken")
+
+func CreateRiverCustomer(login, display string) (int, error) {
+	if login == "" || display == "" {
+		return 0, gorm.ErrInvalidData
+	}
+	var count int64
+	if err := DB.Unscoped().Model(&User{}).Where("LOWER(username) = ?", strings.ToLower(login)).Count(&count).Error; err != nil {
+		return 0, err
+	}
+	if count > 0 {
+		return 0, ErrRiverLoginTaken
+	}
+	// The reseller profile retains the full label even when it exceeds
+	// the native display name limit.
+	if runes := []rune(display); len(runes) > 20 {
+		display = string(runes[:20])
+	}
+	u := User{Username: login, DisplayName: display, Group: RiverCustomerGroup, Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: common.GetUUID(), CreatedAt: common.GetTimestamp()}
 	err := DB.Create(&u).Error
+	if err != nil {
+		if taken, checkErr := CheckUserExistOrDeleted(login, ""); checkErr == nil && taken {
+			return 0, ErrRiverLoginTaken
+		}
+	}
 	return u.Id, err
 }
 
@@ -200,7 +222,7 @@ func ActivateRiverAccount(uid int, username, email, password string, consume fun
 		if err := lockForUpdate(tx).First(&u, uid).Error; err != nil {
 			return err
 		}
-		if u.Id != uid || uid <= 0 || !IsRiverCustomerGroup(u.Group) || u.Password != "" || u.Email != "" || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
+		if u.Username != username || u.Id != uid || uid <= 0 || !IsRiverCustomerGroup(u.Group) || u.Password != "" || u.Email != "" || u.Status != common.UserStatusEnabled || u.Role != common.RoleCommonUser {
 			return gorm.ErrInvalidData
 		}
 		if err := lockNormalizedEmail(tx, email); err != nil {
@@ -212,7 +234,7 @@ func ActivateRiverAccount(uid int, username, email, password string, consume fun
 		if err := tx.Create(&RiverCustomerGuard{UserId: uid, Operation: common.GetUUID()}).Error; err != nil {
 			return err
 		}
-		result := tx.Model(&u).Where("password = '' AND email = ''").Updates(map[string]any{"username": username, "email": email, "password": hash, "display_name": username, "group": "default"})
+		result := tx.Model(&u).Where("password = '' AND email = ''").Updates(map[string]any{"email": email, "password": hash, "group": "default"})
 		if result.Error != nil || result.RowsAffected != 1 {
 			return gorm.ErrInvalidData
 		}

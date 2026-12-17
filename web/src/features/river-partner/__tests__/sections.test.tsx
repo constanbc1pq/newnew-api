@@ -11,6 +11,8 @@ import { it, expect, vi } from 'vitest'
 
 import { useAuthStore } from '@/stores/auth-store'
 
+import { ActivationPanel } from '../ActivationPanel'
+import * as riverAPI from '../api'
 import { ConnectionGuide } from '../ConnectionGuide'
 import { CustomerFields, CustomerCreated } from '../CustomerFields'
 import { Customers } from '../Customers'
@@ -236,7 +238,7 @@ it('updates only the requested customer fields', () => {
   ).toBe(false)
 })
 
-it('keeps onboarding to three inputs and opens the authorized model selector on demand', () => {
+it('shows the reserved login field and opens the authorized model selector on demand', () => {
   const agency = {
     ...props.a,
     Models: ['model-a', 'model-b'],
@@ -269,16 +271,40 @@ it('keeps onboarding to three inputs and opens the authorized model selector on 
   expect(
     screen.getByRole('button', { name: 'Preview retail prices' })
   ).toHaveAttribute('aria-haspopup', 'dialog')
-  expect(screen.getAllByRole('textbox')).toHaveLength(3)
+  expect(screen.getAllByRole('textbox')).toHaveLength(4)
   expect(screen.queryByRole('spinbutton')).toBeNull()
   expect(screen.getByText('model-a')).toBeVisible()
   expect(customerError('customer', agency, values)).toBe(
     'Enter a customer name'
   )
   expect(
-    customerError('customer', agency, { ...values, Name: 'A', Models: 'other' })
+    customerError('customer', agency, {
+      ...values,
+      Name: 'test-client',
+      Models: 'other',
+    })
   ).toBe('Unavailable models')
-  expect(customerError('customer', agency, { ...values, Name: 'A' })).toBe('')
+  expect(customerError('customer', agency, { ...values, Name: 'A' })).toBe(
+    'Invalid customer login'
+  )
+  const edit = { title: '', action: { Op: 'customer' } }
+  expect(buildAction(edit, { ...values, Name: 'client-01' }, 'id').Login).toBe(
+    'client-01'
+  )
+  expect(
+    buildAction(
+      edit,
+      { ...values, Name: 'Example Incorporated', Login: 'user-23' },
+      'id'
+    ).Login
+  ).toBe('user-23')
+  expect(
+    customerError('customer', agency, {
+      ...values,
+      Name: 'Example Incorporated',
+      Login: 'user-23',
+    })
+  ).toBe('')
   rerender(<CustomerFields {...args} canPreview advanced />)
   expect(
     screen.getByRole('button', { name: 'Preview retail prices' })
@@ -637,4 +663,53 @@ it('quotes only valid currencies and rejects stale or underfunded top-ups', () =
   expect(screen.getByRole('alert')).toHaveTextContent(
     'Insufficient procurement credit'
   )
+})
+
+it('offers link generation only before activation and shows the reserved login', async () => {
+  const info = {
+    username: 'client01',
+    displayName: 'Client A',
+    customerName: 'Client A',
+    agencyName: 'Partner A',
+    state: 'inactive',
+    activatedAt: 0,
+    canIssue: true,
+    expires: 0,
+  }
+  const request = vi.spyOn(riverAPI, 'sendRiver').mockResolvedValue(info)
+  const client = new QueryClient()
+  const manage = vi.fn()
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <ActivationPanel
+          user={7}
+          customer='client'
+          agency={1}
+          manage={manage}
+        />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByText('client01')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Generate activation link' })
+    ).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Manage account' })).toBeNull()
+    request.mockResolvedValue({
+      ...info,
+      state: 'active',
+      activatedAt: 1700000000,
+      canIssue: false,
+    })
+    await client.invalidateQueries({ queryKey: ['river'] })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manage account' })
+    )
+    expect(manage).toHaveBeenCalledOnce()
+    expect(screen.getByText('Activated at')).toBeVisible()
+    expect(screen.queryByText('Activation link')).toBeNull()
+  } finally {
+    request.mockRestore()
+    client.clear()
+  }
 })

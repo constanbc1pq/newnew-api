@@ -221,8 +221,11 @@ func TestRiverRetailPreviewUsesModelOverrideAndFiltersSelection(t *testing.T) {
 func TestRiverAccountActivationAndAssets(t *testing.T) {
 	db := setupManageUserTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.RiverCustomerGuard{}, &model.UserSubscription{}, &model.TopUp{}, &model.SubscriptionOrder{}))
-	uid, err := model.CreateRiverCustomer()
+	uid, err := model.CreateRiverCustomer("registered", "Customer label")
 	require.NoError(t, err)
+	_, dupErr := model.CreateRiverCustomer("Registered", "Different label")
+	require.ErrorIs(t, dupErr, model.ErrRiverLoginTaken)
+	require.Error(t, model.ActivateRiverAccount(uid, "different", "activation@example.org", common.GetUUID(), func() error { t.Fatal("Renamed managed account"); return nil }))
 	token, _, err := model.PrepareRiverToken(uid)
 	require.NoError(t, err)
 	require.NoError(t, model.ActivateRiverTokens([]*model.Token{token}, 0))
@@ -236,6 +239,7 @@ func TestRiverAccountActivationAndAssets(t *testing.T) {
 	actual, err := model.GetUserById(uid, false)
 	require.NoError(t, err)
 	require.Equal(t, "registered", actual.Username)
+	require.Equal(t, "Customer label", actual.DisplayName)
 	require.Equal(t, "activation@example.org", actual.Email)
 	require.False(t, model.RiverDirectAccount(uid))
 	require.True(t, model.RiverTokenOwner(uid, actual.Group))
@@ -276,7 +280,7 @@ func TestRiverEmailCodeSingleUse(t *testing.T) {
 func TestRiverActivationHTTP(t *testing.T) {
 	db := setupManageUserTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.RiverCustomerGuard{}))
-	uid, err := model.CreateRiverCustomer()
+	uid, err := model.CreateRiverCustomer("newclient", "Test account")
 	require.NoError(t, err)
 	redisServer := miniredis.RunT(t)
 	original, enabled := common.RDB, common.RedisEnabled
@@ -313,7 +317,7 @@ func TestRiverActivationHTTP(t *testing.T) {
 	defer backend.Close()
 	t.Setenv("RESELLER_INTERNAL_URL", backend.URL)
 	t.Setenv("RESELLER_INTERNAL_SECRET", strings.Repeat("s", 32))
-	body, err := common.Marshal(gin.H{"Step": "activate", "Email": email, "Invite": invite, "Code": code, "Consent": true, "Username": "newclient", "Password": common.GetUUID()})
+	body, err := common.Marshal(gin.H{"Step": "activate", "Email": email, "Invite": invite, "Code": code, "Consent": true, "Password": common.GetUUID()})
 	require.NoError(t, err)
 	submit := func(origin string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

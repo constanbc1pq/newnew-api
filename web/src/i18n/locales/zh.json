@@ -7982,6 +7982,20 @@
     "Reseller association request": "代理商关联申请",
     "Find an eligible account first": "请先查找符合条件的账号",
     "You are already signed in. Open the original activation link in a private window or sign out first.": "当前已登录其他账号。请在无痕窗口打开原激活链接，或退出登录后重新打开。",
-    "Back to console": "返回控制台"
+    "Back to console": "返回控制台",
+    "Customer login": "客户登录名",
+    "Invalid customer login": "请填写有效的客户登录名",
+    "Username is already taken": "该用户名已被占用，请更换登录名",
+    "Enter a unique username": "输入唯一登录名",
+    "Leave blank to use a valid customer name as the login.": "留空时使用符合规则的客户名称登录。",
+    "Activation link": "激活链接",
+    "Generate activation link": "生成激活链接",
+    "Activated at": "激活时间",
+    "Account status": "账号状态",
+    "Manage account": "管理账号",
+    "Only the customer sets the password. Links are shown once, last 24 hours and replace any previous link.": "密码由客户本人设置。链接仅在生成时展示，有效期 24 小时，重新生成后旧链接立即失效。",
+    "Use the customer activation link to set credentials": "请通过客户激活链接设置登录凭据",
+    "Could not activate this account. Check the username, email and invitation.": "无法激活账号，请检查邮箱和激活链接。",
+    "Unable to send a code. Try again later.": "暂时无法发送验证码，请稍后重试。"
   }
 }

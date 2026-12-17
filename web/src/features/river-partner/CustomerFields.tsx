@@ -11,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 
 import { CustomerAccountChoice } from './CustomerAccount'
-import { modelList, type Fields } from './lib/actions'
+import { validCustomerLogin, modelList, type Fields } from './lib/actions'
 import { topUpEdit } from './lib/top-up'
 import { RetailPreview } from './RetailPreview'
 import type { Agency, CustomerAccount, Edit, View } from './types'
@@ -126,6 +126,29 @@ export function CustomerFields({
               maxLength={150}
             />
           </label>
+          {adding && v.AccountMode !== 'link' && (
+            <label className='grid gap-1.5 text-sm'>
+              {t('Customer login')} *
+              <Input
+                {...text('Login')}
+                autoComplete='off'
+                maxLength={20}
+                placeholder={
+                  validCustomerLogin(v.Name?.trim())
+                    ? v.Name.trim()
+                    : t('Enter a unique username')
+                }
+              />
+              <span className='text-muted-foreground text-xs'>
+                {t('Leave blank to use a valid customer name as the login.')}
+                {!validCustomerLogin(v.Login?.trim() || v.Name?.trim()) &&
+                  v.Name &&
+                  t(
+                    'Use 3–20 letters, digits, underscores, dots or hyphens. Start with a letter, digit or underscore.'
+                  )}
+              </span>
+            </label>
+          )}
           <label className='grid gap-1.5 text-sm'>
             {t('Contact')}
             <Input

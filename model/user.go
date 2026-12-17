@@ -914,6 +914,9 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 	if err = tx.First(&current, user.Id).Error; err != nil {
 		return err
 	}
+	if IsRiverCustomerGroup(current.Group) && (updatePassword || current.Group != newUser.Group || current.Username != newUser.Username) {
+		return errors.New("Use the customer activation link to set credentials")
+	}
 	authChanged := (updatePassword && current.Password != newUser.Password) || current.Group != newUser.Group
 	if authChanged {
 		newUser.AuthVersion, err = IncrementUserAuthVersionWithTx(tx, user.Id)
