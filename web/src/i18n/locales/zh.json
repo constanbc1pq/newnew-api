@@ -7936,6 +7936,20 @@
     "Show purchase prices and profit": "显示采购价与利润",
     "Trial multiplier": "试算倍率",
     "USD 1 \u2248 CNY {{rate}}": "1 美元 ≈ {{rate}} 元人民币",
-    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "站内以美元计费，人民币仅供参考。此倍率仅适用于新增额度。"
+    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "站内以美元计费，人民币仅供参考。此倍率仅适用于新增额度。",
+    "Customer top-up": "客户充值",
+    "Offline payment": "线下收款",
+    "Top-up amount": "充值金额",
+    "RMB (¥)": "人民币 (¥)",
+    "Platform USD ($)": "站内美元 ($)",
+    "Enter a positive amount with up to 2 decimals for CNY or 6 for USD.": "请输入正数，人民币最多 2 位小数，站内美元最多 6 位。",
+    "Click, paste or drop a JPG or PNG up to 10 MB": "点击上传、粘贴或拖入截图，支持 10 MB 以内的 JPG 或 PNG",
+    "Remove receipt": "移除凭证",
+    "Balance after top-up": "充值后余额",
+    "Remaining procurement credit": "剩余采购额度",
+    "Insufficient procurement credit. Add {{amount}} to continue.": "采购额度不足，还需补充 {{amount}}。",
+    "Confirm top-up": "确认充值",
+    "Exchange rate changed. Refresh and try again.": "平台汇率已更新，请核对金额后重新提交。",
+    "USDT": "USDT"
   }
 }

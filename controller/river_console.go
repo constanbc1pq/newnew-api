@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -22,6 +24,8 @@ type riverPayload struct {
 	Action         json.RawMessage
 }
 type riverAction struct {
+	Currency                 string
+	Exchange                 int64
 	Note                     string
 	Threshold, Daily         int64
 	Enabled                  bool
@@ -66,6 +70,15 @@ func RiverConsole(c *gin.Context) {
 	}
 	cmd := service.RiverCommand{IncludeRoute: x.Op == "view" && request.Before == 0, UserID: session.UserID, Admin: c.GetInt("role") >= common.RoleAdminUser, Agency: request.Agency, Before: request.Before, Host: c.Request.Host, Action: request.Action}
 	switch x.Op {
+	case "receipt":
+		if x.Currency != "USD" && x.Currency != "CNY" {
+			common.ApiErrorT(c, "Invalid input")
+			return
+		}
+		if x.Currency == "CNY" && (x.Exchange <= 0 || float64(x.Exchange) != math.Round(operation_setting.USDExchangeRate*1e6)) {
+			common.ApiErrorT(c, "Exchange rate changed. Refresh and try again.")
+			return
+		}
 	case "retailPreview":
 		riverRetailPreview(c, cmd, x.Models)
 		return
@@ -291,6 +304,11 @@ func RiverConsole(c *gin.Context) {
 					common.ApiErrorT(c, "Service unavailable")
 					return
 				}
+			}
+			payload["receiptExchange"], err = common.Marshal(math.Round(operation_setting.USDExchangeRate * 1e6))
+			if err != nil {
+				common.ApiErrorT(c, "Service unavailable")
+				return
 			}
 			payload["onlineEnabled"], err = common.Marshal(riverLiveStripe())
 			if err != nil {

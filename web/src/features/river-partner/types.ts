@@ -200,6 +200,7 @@ export type Candidate = {
   email: string
 }
 export type View = {
+  receiptExchange?: number
   onlineEnabled?: boolean
   personal?: {
     Personal: number

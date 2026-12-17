@@ -12,6 +12,7 @@ import { CustomerSummary } from './CustomerFields'
 import { Grid } from './Grid'
 import { initialFields } from './lib/actions'
 import { balances, money, limitDefaults } from './lib/balances'
+import { topUpEdit } from './lib/top-up'
 import type { PanelProps, CustomerAccount } from './types'
 
 export function Customers(props: PanelProps) {
@@ -77,19 +78,9 @@ export function Customers(props: PanelProps) {
         <div className='flex flex-wrap gap-2'>
           <Button
             disabled={!account}
-            onClick={() =>
-              account &&
-              edit({
-                title: 'Record receipt',
-                action: {
-                  Op: 'receipt',
-                  Customer: account.ID,
-                  Rate: account.Rate,
-                },
-              })
-            }
+            onClick={() => account && edit(topUpEdit(account.ID, account.Rate))}
           >
-            {t('Record receipt')}
+            {t('Customer top-up')}
           </Button>
           {owner && (
             <Button
@@ -173,6 +164,17 @@ export function Customers(props: PanelProps) {
             {t('Details')}
           </Link>
         )}
+        {(owner || actor.Role === 'finance') &&
+          c.Enabled &&
+          !c.TransferPending && (
+            <Button
+              size='sm'
+              variant='outline'
+              onClick={() => edit(topUpEdit(Customer, c.Rate))}
+            >
+              {t('Customer top-up')}
+            </Button>
+          )}
         {owner && !c.TransferPending && (
           <>
             <Button

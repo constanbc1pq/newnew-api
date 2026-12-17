@@ -6,6 +6,7 @@ import { formatTimestamp } from '@/lib/format'
 
 import { Grid } from './Grid'
 import { balances, money } from './lib/balances'
+import { methods } from './lib/top-up'
 import type { PanelProps, Order } from './types'
 import { WalletPanel } from './Wallet'
 
@@ -57,7 +58,7 @@ export function Orders(props: PanelProps) {
     )
     return (
       <>
-        {o.Kind === 'procure' &&
+        {(o.Kind === 'procure' || (o.Kind === 'receipt' && finance)) &&
           o.HasProof &&
           button('walletProof', 'Payment receipt')}
         {o.Kind === 'procure' &&
@@ -212,35 +213,41 @@ export function Orders(props: PanelProps) {
             ? []
             : ['Payment reference', 'Notes', 'Original currency', 'Fee (USD)']),
         ]}
-        rows={orders.map((o) => ({
-          id: o.ID,
-          cells: [
-            formatTimestamp(o.PaidAt || o.Created),
-            o.ID,
-            a.Customers[o.Customer]?.Name || a.Name,
-            t(o.Kind === 'credit' ? o.Method : o.Kind),
-            money(o.Amount),
-            money(o.Refunded),
-            o.Original,
-            ['credit', 'reversal'].includes(o.Kind) ? '—' : o.Method,
-            t(o.Status),
-            ...(customer
-              ? []
-              : [
-                  o.Reference,
-                  [
-                    o.Note || o.Exception,
-                    o.Review,
-                    o.Discount ? `${t('Discount')} ${money(o.Discount)}` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                  o.Currency ? `${o.OriginalAmount / 1e6} ${o.Currency}` : '',
-                  money(o.Fee),
-                ]),
-          ],
-          actions: !customer && actions(o),
-        }))}
+        rows={orders.map((o) => {
+          const method = Object.entries(methods).find(
+            ([value]) => o.Method === value
+          )
+          const label = o.Kind === 'receipt' && method ? t(method[1]) : o.Method
+          return {
+            id: o.ID,
+            cells: [
+              formatTimestamp(o.PaidAt || o.Created),
+              o.ID,
+              a.Customers[o.Customer]?.Name || a.Name,
+              t(o.Kind === 'credit' ? o.Method : o.Kind),
+              money(o.Amount),
+              money(o.Refunded),
+              o.Original,
+              ['credit', 'reversal'].includes(o.Kind) ? '—' : label,
+              t(o.Status),
+              ...(customer
+                ? []
+                : [
+                    o.Reference,
+                    [
+                      o.Note || o.Exception,
+                      o.Review,
+                      o.Discount ? `${t('Discount')} ${money(o.Discount)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                    o.Currency ? `${o.OriginalAmount / 1e6} ${o.Currency}` : '',
+                    money(o.Fee),
+                  ]),
+            ],
+            actions: !customer && actions(o),
+          }
+        })}
       />
     </>
   )

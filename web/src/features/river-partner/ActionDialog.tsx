@@ -40,8 +40,10 @@ import {
   type Fields,
 } from './lib/actions'
 import { balances, money } from './lib/balances'
+import { preferredCurrency, topUpPayload, topUpQuote } from './lib/top-up'
 import { usesWallet, walletDefaults, walletPayload } from './lib/wallet'
 import { PolicyFields } from './PolicyFields'
+import { TopUpFields } from './TopUpFields'
 import type { Catalog, Edit, Result, View } from './types'
 import { WalletFields } from './Wallet'
 
@@ -56,14 +58,12 @@ type Props = {
 function Preview(props: { values: Fields; edit: Edit; view: View }) {
   const { t } = useTranslation()
   const a = props.view.agency
-  if (!a || !['receipt', 'credit'].includes(props.edit.action.Op)) return null
+  if (!a || props.edit.action.Op !== 'credit') return null
   const c = a.Customers[String(props.edit.action.Customer)]
   if (!c) return null
   try {
     const { retail, cost } = quote(
-      props.edit.action.Op === 'credit'
-        ? { Currency: 'USD', OriginalAmount: props.values.Amount }
-        : props.values,
+      { Currency: 'USD', OriginalAmount: props.values.Amount },
       c.Rate
     )
     const current = balances(a, c.ID).available
@@ -85,11 +85,7 @@ function Preview(props: { values: Fields; edit: Edit; view: View }) {
         </p>
         {cost > a.Available && (
           <p role='alert' className='text-destructive'>
-            {t(
-              props.edit.action.Op === 'credit'
-                ? 'Insufficient balance'
-                : 'Insufficient backing. Receipt will await allocation.'
-            )}
+            {t('Insufficient balance')}
           </p>
         )}
       </div>
@@ -188,14 +184,40 @@ export function ActionDialog(props: Props) {
   const a = props.view.agency
   const edit = props.edit
   const wallet = usesWallet(edit.action.Op)
+  const receipt = edit.action.Op === 'receipt'
+  const customer = receipt
+    ? a?.Customers[String(edit.action.Customer)]
+    : undefined
+  const exchange = props.view.receiptExchange
+  const [defaults] = useState(() => {
+    if (wallet) return walletDefaults(edit, props.view)
+    if (receipt && a) {
+      return {
+        ...initialFields(edit, a),
+        Currency: preferredCurrency(a.ID),
+        Method: 'offline',
+      }
+    }
+    return initialFields(edit, a)
+  })
   const form = useForm<Fields>({
     resolver: zodResolver(inputSchema),
-    defaultValues: wallet
-      ? walletDefaults(edit, props.view)
-      : initialFields(edit, a),
+    defaultValues: defaults,
   })
   const fields = fieldsFor(edit.action)
   const values = useWatch({ control: form.control })
+  const topUp = customer
+    ? topUpQuote(form.getValues(), customer.Rate, exchange)
+    : null
+  const blocked =
+    receipt &&
+    (!a ||
+      !customer?.Enabled ||
+      customer.TransferPending ||
+      customer.Transferred ||
+      customer.Rate !== edit.action.Rate ||
+      !topUp ||
+      topUp.cost > a.Available)
   const policy = isPolicy(edit.action.Op)
   const customerForm = [
     'customer',
@@ -223,9 +245,10 @@ export function ActionDialog(props: Props) {
     retry: false,
     gcTime: 0,
     mutationFn: async (input: Fields) => {
-      const action = wallet
-        ? walletPayload(edit, input, props.view, id)
-        : buildAction(edit, input, id)
+      let action
+      if (receipt && a) action = topUpPayload(edit, input, id, a, exchange)
+      else if (wallet) action = walletPayload(edit, input, props.view, id)
+      else action = buildAction(edit, input, id)
       const payload = JSON.stringify({
         Agency: selectedAgency?.ID ?? 0,
         Action: action,
@@ -239,7 +262,10 @@ export function ActionDialog(props: Props) {
       if (!proof) return
       return sendRiver<Result>(payload, proof.proof_token)
     },
-    onError: (error) => handleServerError(error),
+    onError: (error) => {
+      handleServerError(error)
+      if (receipt) void client.invalidateQueries({ queryKey: ['river'] })
+    },
     onSuccess: async (response) => {
       if (!response) return
       if (
@@ -330,6 +356,7 @@ export function ActionDialog(props: Props) {
   }
   const submit = form.handleSubmit(
     (data) => {
+      if (mutation.isPending || blocked || data.Upload) return
       if (customerForm && a) {
         const error = customerError(edit.action.Op, a, data)
         if (error) {
@@ -460,6 +487,26 @@ export function ActionDialog(props: Props) {
                 }}
               />
             )}
+            {receipt && a && customer && (
+              <TopUpFields
+                agency={a}
+                customer={customer}
+                values={form.getValues()}
+                exchange={exchange}
+                set={(key, value) =>
+                  form.setValue(key, value, { shouldDirty: true })
+                }
+              />
+            )}
+            {receipt &&
+              (!customer?.Enabled ||
+                customer.Rate !== edit.action.Rate ||
+                customer.TransferPending ||
+                customer.Transferred) && (
+                <p className='text-destructive col-span-full' role='alert'>
+                  {t('Conflicting operation')}
+                </p>
+              )}
             {wallet && (
               <WalletFields
                 edit={edit}
@@ -482,6 +529,7 @@ export function ActionDialog(props: Props) {
             {!policy &&
               !customerForm &&
               !wallet &&
+              !receipt &&
               fields.map((k) => {
                 const creditKind = edit.action.Op === 'credit' && k === 'Method'
                 const label = t(creditKind ? 'Credit type' : (labels[k] ?? k))
@@ -548,13 +596,15 @@ export function ActionDialog(props: Props) {
                   </label>
                 )
               })}
-            <div className='col-span-full'>
-              <Preview
-                values={inputSchema.safeParse(values).data ?? {}}
-                view={props.view}
-                edit={edit}
-              />
-            </div>
+            {!receipt && (
+              <div className='col-span-full'>
+                <Preview
+                  values={inputSchema.safeParse(values).data ?? {}}
+                  view={props.view}
+                  edit={edit}
+                />
+              </div>
+            )}
             {policy &&
               Object.entries(form.formState.errors).map(([key, issue]) => (
                 <p
@@ -570,15 +620,18 @@ export function ActionDialog(props: Props) {
               type='submit'
               disabled={
                 mutation.isPending ||
+                blocked ||
                 !!values.Upload ||
                 (customerForm && !a) ||
                 (policy && (!catalog.data?.routes.length || catalog.isError))
               }
               className='col-span-full'
             >
-              {edit.action.Op === 'customer'
-                ? t('Create customer')
-                : t('Review and confirm')}
+              {receipt && t('Confirm top-up')}
+              {!receipt &&
+                (edit.action.Op === 'customer'
+                  ? t('Create customer')
+                  : t('Review and confirm'))}
             </Button>
           </form>
         </Dialog>

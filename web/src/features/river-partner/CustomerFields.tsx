@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 
 import { modelList, type Fields } from './lib/actions'
+import { topUpEdit } from './lib/top-up'
 import { RetailPreview } from './RetailPreview'
 import type { Agency, CustomerAccount, Edit, View } from './types'
 
@@ -321,10 +322,7 @@ export function CustomerCreated(props: {
           <Button
             disabled={!account?.Enabled}
             onClick={() =>
-              props.next({
-                title: 'Record receipt',
-                action: { Op: 'receipt', Customer, Rate: account?.Rate },
-              })
+              account && props.next(topUpEdit(Customer, account.Rate))
             }
           >
             {t('Top up customer')}

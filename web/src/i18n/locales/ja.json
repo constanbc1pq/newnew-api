@@ -7936,6 +7936,20 @@
     "Show purchase prices and profit": "Show purchase prices and profit",
     "Trial multiplier": "Trial multiplier",
     "USD 1 \u2248 CNY {{rate}}": "USD 1 ≈ CNY {{rate}}",
-    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "USD is used for billing. CNY is for reference. This multiplier applies to new credit only."
+    "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.": "USD is used for billing. CNY is for reference. This multiplier applies to new credit only.",
+    "Customer top-up": "Customer top-up",
+    "Offline payment": "Offline payment",
+    "Top-up amount": "Top-up amount",
+    "RMB (¥)": "RMB (¥)",
+    "Platform USD ($)": "Platform USD ($)",
+    "Enter a positive amount with up to 2 decimals for CNY or 6 for USD.": "Enter a positive amount with up to 2 decimals for CNY or 6 for USD.",
+    "Click, paste or drop a JPG or PNG up to 10 MB": "Click, paste or drop a JPG or PNG up to 10 MB",
+    "Remove receipt": "Remove receipt",
+    "Balance after top-up": "Balance after top-up",
+    "Remaining procurement credit": "Remaining procurement credit",
+    "Insufficient procurement credit. Add {{amount}} to continue.": "Insufficient procurement credit. Add {{amount}} to continue.",
+    "Confirm top-up": "Confirm top-up",
+    "Exchange rate changed. Refresh and try again.": "Exchange rate changed. Refresh and try again.",
+    "USDT": "USDT"
   }
 }

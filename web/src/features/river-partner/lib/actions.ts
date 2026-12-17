@@ -50,16 +50,7 @@ const fields: Record<string, string[]> = {
   staffPolicy: ['Role', 'Scope', 'Permissions'],
   staff: ['Role', 'Expires', 'Scope', 'Permissions'],
   credit: ['Method', 'Amount', 'Note'],
-  receipt: [
-    'Currency',
-    'OriginalAmount',
-    'Exchange',
-    'Fee',
-    'Method',
-    'Reference',
-    'PaidAt',
-    'Note',
-  ],
+  receipt: ['Currency', 'OriginalAmount', 'Method', 'Proof'],
   procure: ['Amount', 'Method', 'Reference', 'Note'],
   procureOnline: ['Amount'],
   proof: [
@@ -190,7 +181,7 @@ export function initialFields(edit: Edit, a?: Agency): Fields {
     PaidAt: formatTimestampForInput(now),
   }
   if (edit.action.Op === 'credit') defaults.Method = 'gift'
-  if (['receipt', 'proof'].includes(edit.action.Op)) {
+  if (edit.action.Op === 'proof') {
     defaults.Method = a?.CollectionMethod || ''
     defaults.Currency = a?.CollectionCurrency || 'USD'
     defaults.Exchange = String((a?.CollectionExchange || 1000000) / 1000000)
@@ -333,11 +324,8 @@ export function buildAction(edit: Edit, values: Fields, id: string): Action {
   ) {
     throw new Error('Invalid amount or precision')
   }
-  if (action.Op === 'receipt' || action.Op === 'proof') {
-    const preview = quote(
-      values,
-      action.Op === 'proof' ? 10000 : Number(action.Rate)
-    )
+  if (action.Op === 'proof') {
+    const preview = quote(values, 10000)
     action.Amount = preview.retail
     action.Exchange = preview.exchange
   }

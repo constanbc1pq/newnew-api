@@ -21,10 +21,12 @@ import {
   fieldsFor,
   customerError,
 } from '../lib/actions'
+import { topUpEdit, topUpQuote, topUpPayload } from '../lib/top-up'
 import { purchaseQuote, walletPayload } from '../lib/wallet'
 import { canOpen, partnerSections } from '../navigation'
 import { Orders } from '../Orders'
 import { Settings } from '../Settings'
+import { TopUpFields } from '../TopUpFields'
 import type { PanelProps } from '../types'
 
 const props: PanelProps = {
@@ -130,11 +132,19 @@ it('excludes procurement orders from sales history', () => {
         ...props.a,
         Orders: {
           p: order,
-          r: { ...order, ID: 'sale-1', Kind: 'receipt', Customer: 'cust' },
+          r: {
+            ...order,
+            ID: 'sale-1',
+            Kind: 'receipt',
+            Customer: 'cust',
+            HasProof: true,
+            ProofID: 'proof-1',
+          },
         },
       }}
     />
   )
+  expect(screen.getByRole('button', { name: 'Payment receipt' })).toBeEnabled()
   expect(screen.getByText('sale-1')).toBeInTheDocument()
   expect(screen.queryByText('purchase-1')).not.toBeInTheDocument()
 })
@@ -529,4 +539,72 @@ it('keeps management read-only after termination and wraps long model names', as
     view.unmount()
     client.clear()
   }
+})
+
+it('quotes only valid currencies and rejects stale or underfunded top-ups', () => {
+  const customer = {
+    ID: 'c',
+    Name: 'Client',
+    Rate: 20000,
+    UserID: 2,
+    Contact: '',
+    Note: '',
+    MaxConcurrent: 1,
+    RPM: 0,
+    Daily: 0,
+    Monthly: 0,
+    Models: null,
+    Enabled: true,
+    SelfKeys: false,
+    TransferPending: false,
+    Transferred: false,
+  }
+  const agency = { ...props.a, Available: 5000000, Customers: { c: customer } }
+  const values = { OriginalAmount: '72.00', Currency: 'CNY', Method: 'offline' }
+  const edit = topUpEdit('c', customer.Rate)
+  expect(topUpQuote(values, customer.Rate)).toBeNull()
+  expect(
+    topUpQuote({ ...values, OriginalAmount: '0.001' }, customer.Rate, 7200000)
+  ).toBeNull()
+  expect(topUpQuote({ ...values, Currency: 'USD' }, customer.Rate)).toEqual({
+    retail: 72000000,
+    cost: 36000000,
+    exchange: 1000000,
+  })
+  expect(topUpPayload(edit, values, 'txn', agency, 7200000)).toEqual({
+    Op: 'receipt',
+    Customer: 'c',
+    Rate: 20000,
+    ID: 'txn',
+    Amount: 10000000,
+    OriginalAmount: 72000000,
+    Exchange: 7200000,
+    Method: 'offline',
+    Currency: 'CNY',
+  })
+  expect(() =>
+    topUpPayload(
+      edit,
+      values,
+      'txn',
+      { ...agency, Available: 4999999 },
+      7200000
+    )
+  ).toThrow('Insufficient balance')
+  expect(() =>
+    topUpPayload(topUpEdit('c', 25000), values, 'txn', agency, 7200000)
+  ).toThrow('Conflicting operation')
+  const args = { agency, customer, values, exchange: 7200000, set: vi.fn() }
+  const { rerender } = render(<TopUpFields {...args} />)
+  expect(screen.getByLabelText(/Top-up amount/)).toHaveValue('72.00')
+  expect(screen.getByLabelText('Payment receipt')).not.toBeRequired()
+  expect(
+    screen.getByRole('option', { name: 'Offline payment' })
+  ).toBeInTheDocument()
+  expect(screen.queryByText('Fee (USD)')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  rerender(<TopUpFields {...args} agency={{ ...agency, Available: 0 }} />)
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Insufficient procurement credit'
+  )
 })
